@@ -805,14 +805,18 @@ if ($__verifyUrl) {
                 <tbody id="itineraryBody">
                     <?php
                     $rowCount = 0;
-                    foreach ($trips as $i => $t):
+                    $detailTrips = $tripRows ?? $trips;
+                    foreach ($detailTrips as $i => $t):
                         $rowCount++;
+                        $rowDate = $t->day_date ?? (strtotime((string) ($t->start_date ?? '')) ? date('Y-m-d', strtotime($t->start_date)) : '');
+                        $depTime = $t->departure_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->start_date)));
+                        $arrTime = $t->arrival_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->end_date)));
                     ?>
                         <tr>
-                            <td><input type="date" value="<?= date('Y-m-d', strtotime($t->start_date)) ?>"></td>
-                            <td><input type="time" value="<?= date('H:i', strtotime($t->start_date)) ?>"></td>
-                            <td><input type="time" value="<?= date('H:i', strtotime($t->end_date)) ?>"></td>
-                            <td><input class="left" type="text" value="Tuguegarao City" placeholder="Origin"></td>
+                            <td><input type="date" value="<?= e($rowDate) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $depTime) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $arrTime) ?>"></td>
+                            <td><input class="left" type="text" value="<?= e($t->origin ?? 'Tuguegarao City') ?>" placeholder="Origin"></td>
                             <td><textarea class="left" rows="<?= tripTicketTextareaRows($t->destination, 22) ?>" placeholder="Destination"><?= e($t->destination) ?></textarea></td>
                             <td><textarea class="left" rows="<?= tripTicketTextareaRows($t->purpose, 22) ?>" placeholder="Purpose"><?= e($t->purpose) ?></textarea></td>
                             <td><input type="text" placeholder="Name"></td>

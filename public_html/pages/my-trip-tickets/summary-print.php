@@ -1007,20 +1007,25 @@ if ($__verifyUrl) {
                 <tbody id="tripBody">
                     <?php
                     $tripRowCount = 0;
-                    foreach ($trips as $i => $t):
-                        $peopleCount = count($t->all_people);
+                    $detailTrips = $tripRows ?? $trips;
+                    foreach ($detailTrips as $i => $t):
+                        $peopleList = !empty($t->all_people) ? $t->all_people : [['name' => '', 'role' => 'Driver']];
+                        $peopleCount = count($peopleList);
                         $tripRowCount += $peopleCount;
+                        $rowDate = $t->day_date ?? (strtotime((string) ($t->start_date ?? '')) ? date('Y-m-d', strtotime($t->start_date)) : '');
+                        $depTime = $t->departure_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->start_date)));
+                        $arrTime = $t->arrival_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->end_date)));
 
-                        foreach ($t->all_people as $personIdx => $person):
+                        foreach ($peopleList as $personIdx => $person):
                             $isFirstPerson = ($personIdx === 0);
                     ?>
                         <tr>
                             <?php if ($isFirstPerson): ?>
-                                <td rowspan="<?= $peopleCount ?>"><input type="date" value="<?= date('Y-m-d', strtotime($t->start_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= date('H:i', strtotime($t->start_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= date('H:i', strtotime($t->end_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= $t->start_mileage ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= $t->end_mileage ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="date" value="<?= e($rowDate) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= e((string) $depTime) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= e((string) $arrTime) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= e((string) ($t->start_mileage ?? '')) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= e((string) ($t->end_mileage ?? '')) ?>"></td>
                                 <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Destination" rows="<?= tripTicketTextareaRows($t->destination, 22) ?>"><?= e($t->destination) ?></textarea></td>
                                 <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Purpose" rows="<?= tripTicketTextareaRows($t->purpose, 22) ?>"><?= e($t->purpose) ?></textarea></td>
                             <?php endif; ?>

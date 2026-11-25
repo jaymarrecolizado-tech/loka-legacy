@@ -65,6 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $isPrint) {
         // Approved + completed trips for this vehicle whose travel window overlaps the date range
         $sql = "SELECT r.id as req_id, r.destination, r.purpose,
                        du.name as trip_driver_name, r.passenger_count as passengers,
+                       r.start_datetime as request_start,
+                       r.end_datetime as request_end,
                        COALESCE(r.actual_dispatch_datetime, r.start_datetime) as start_date,
                        COALESCE(r.actual_arrival_datetime, r.end_datetime) as end_date,
                        r.mileage_start as start_mileage, r.mileage_end as end_mileage,
@@ -77,9 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $isPrint) {
                 WHERE r.vehicle_id = ?
                   AND r.deleted_at IS NULL
                   AND r.status IN ('approved', 'completed')
-                  AND DATE(COALESCE(r.actual_dispatch_datetime, r.start_datetime)) <= ?
-                  AND DATE(COALESCE(r.actual_arrival_datetime, r.end_datetime, r.actual_dispatch_datetime, r.start_datetime)) >= ?
-                ORDER BY COALESCE(r.actual_dispatch_datetime, r.start_datetime) ASC";
+                  AND DATE(COALESCE(r.start_datetime, r.actual_dispatch_datetime)) <= ?
+                  AND DATE(COALESCE(r.end_datetime, r.start_datetime, r.actual_arrival_datetime, r.actual_dispatch_datetime)) >= ?
+                ORDER BY COALESCE(r.start_datetime, r.actual_dispatch_datetime) ASC";
 
         $trips = db()->fetchAll($sql, [$vehicleId, $dateTo, $dateFrom]);
 
@@ -169,6 +171,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $isPrint) {
                 ];
             }
         }
+
+        require_once INCLUDES_PATH . '/trip_ticket_days.php';
+        $tripRows = tripTicketExpandTripsToDailyRows($trips, $dateFrom, $dateTo);
 
         if ($isPrint) {
             // Include html layout directly based on template type
