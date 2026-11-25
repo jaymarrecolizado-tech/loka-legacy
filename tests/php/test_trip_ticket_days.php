@@ -14,6 +14,7 @@ function expect($label, $got, $want): void
 }
 
 $same = (object) [
+    'req_id' => 10,
     'request_start' => '2026-11-10 08:00:00',
     'request_end' => '2026-11-10 17:00:00',
     'start_date' => '2026-11-10 08:15:00',
@@ -35,6 +36,7 @@ expect('same-day odo start', $sameRows[0]->start_mileage, 100);
 expect('same-day odo end', $sameRows[0]->end_mileage, 180);
 
 $multi = (object) [
+    'req_id' => 20,
     'request_start' => '2026-11-10 07:00:00',
     'request_end' => '2026-11-15 18:00:00',
     'start_date' => '2026-11-10 07:26:00',
@@ -119,6 +121,64 @@ expect('long span kind', $longRows[0]->day_kind, 'same_day');
 
 $expanded = tripTicketExpandTripsToDailyRows([$same, $multi]);
 expect('expand concatenates', count($expanded), 7);
+
+$groups = tripTicketGroupPrintRows($expanded);
+expect('group count', count($groups), 2);
+expect('same-day not merged', $groups[0]['merge_people'], false);
+expect('same-day one day', count($groups[0]['days']), 1);
+expect('multi people merged', $groups[1]['merge_people'], true);
+expect('multi days in one group', count($groups[1]['days']), 6);
+expect('multi people listed once', count($groups[1]['people']), 2);
+expect('multi people driver', $groups[1]['people'][0]['name'], 'Nardo Lim');
+
+$clippedGroups = tripTicketGroupPrintRows($clipped);
+expect('clip still one group', count($clippedGroups), 1);
+expect('clip merge people', $clippedGroups[0]['merge_people'], true);
+expect('clip day span', count($clippedGroups[0]['days']), 2);
+
+$workshop = (object) [
+    'req_id' => 816,
+    'request_start' => '2026-11-10 07:00:00',
+    'request_end' => '2026-11-12 23:00:00',
+    'start_date' => '2026-11-10 07:00:00',
+    'end_date' => '2026-11-12 23:18:00',
+    'destination' => 'Bauang, La Union',
+    'purpose' => 'Workshop',
+    'all_people' => [
+        ['name' => 'Johny Batang C.', 'role' => 'Driver'],
+        ['name' => 'Ronald S. Bariuan', 'role' => 'Passenger'],
+        ['name' => 'Magdalena Gomez D.', 'role' => 'Passenger'],
+        ['name' => 'Johny Batang C.', 'role' => 'Passenger'],
+    ],
+];
+$mixed = tripTicketGroupPrintRows(tripTicketExpandTripsToDailyRows([
+    (object) [
+        'req_id' => 1,
+        'request_start' => '2026-11-09 13:57:00',
+        'request_end' => '2026-11-09 16:52:00',
+        'start_date' => '2026-11-09 13:57:00',
+        'end_date' => '2026-11-09 16:52:00',
+        'destination' => 'Tuguegarao Suburb',
+        'purpose' => 'Repair',
+        'all_people' => [['name' => 'Nardo Lim', 'role' => 'Driver']],
+    ],
+    $workshop,
+    (object) [
+        'req_id' => 3,
+        'request_start' => '2026-11-13 10:05:00',
+        'request_end' => '2026-11-13 11:47:00',
+        'start_date' => '2026-11-13 10:05:00',
+        'end_date' => '2026-11-13 11:47:00',
+        'destination' => 'Tuguegarao Suburb',
+        'purpose' => 'Pick up RFQ',
+        'all_people' => [['name' => 'Alvin Bermejo', 'role' => 'Driver']],
+    ],
+]));
+expect('mixed group count', count($mixed), 3);
+expect('nardo unmerged', $mixed[0]['merge_people'], false);
+expect('workshop merged days', $mixed[1]['merge_people'] && count($mixed[1]['days']) === 3, true);
+expect('workshop names once', count($mixed[1]['people']), 4);
+expect('alvin unmerged', $mixed[2]['merge_people'], false);
 
 $missing = tripTicketDailyRows((object) ['destination' => 'X']);
 expect('no dates', $missing, []);

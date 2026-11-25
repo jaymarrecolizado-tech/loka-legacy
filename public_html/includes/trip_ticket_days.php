@@ -160,3 +160,47 @@ function tripTicketExpandTripsToDailyRows(array $trips, ?string $rangeFrom = nul
     }
     return $out;
 }
+
+function tripTicketPeopleList(object $row): array
+{
+    if (!empty($row->all_people) && is_array($row->all_people)) {
+        return $row->all_people;
+    }
+    return [['name' => '', 'role' => 'Driver']];
+}
+
+/**
+ * Group expanded daily rows so a multi-day request can print names once
+ * (one cell spanning all of that request's day lines). Same-day trips
+ * stay ungrouped so each person can keep a separate line.
+ *
+ * @param list<object> $rows
+ * @return list<array{req_id:mixed, merge_people:bool, days:list<object>, people:list<array>}>
+ */
+function tripTicketGroupPrintRows(array $rows): array
+{
+    $groups = [];
+    foreach ($rows as $row) {
+        $kind = (string) ($row->day_kind ?? '');
+        $merge = in_array($kind, ['first', 'middle', 'last'], true);
+        $reqId = $row->req_id ?? null;
+        $lastIdx = count($groups) - 1;
+        if (
+            $merge
+            && $reqId !== null
+            && $lastIdx >= 0
+            && $groups[$lastIdx]['merge_people'] === true
+            && ($groups[$lastIdx]['req_id'] ?? null) === $reqId
+        ) {
+            $groups[$lastIdx]['days'][] = $row;
+            continue;
+        }
+        $groups[] = [
+            'req_id' => $reqId,
+            'merge_people' => $merge,
+            'days' => [$row],
+            'people' => tripTicketPeopleList($row),
+        ];
+    }
+    return $groups;
+}

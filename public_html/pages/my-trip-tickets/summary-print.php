@@ -387,6 +387,15 @@ if ($__verifyUrl) {
             min-height: 50px;
         }
 
+        .tbl-trip td.people-span {
+            vertical-align: top;
+            padding: 2px 3px;
+        }
+
+        .tbl-trip td.people-span .person-line + .person-line {
+            margin-top: 2px;
+        }
+
         /* Text wrapping for specific columns */
         .tbl-trip col.c-dest,
         .tbl-trip col.c-proj,
@@ -1008,13 +1017,64 @@ if ($__verifyUrl) {
                     <?php
                     $tripRowCount = 0;
                     $detailTrips = $tripRows ?? $trips;
-                    foreach ($detailTrips as $i => $t):
-                        $peopleList = !empty($t->all_people) ? $t->all_people : [['name' => '', 'role' => 'Driver']];
-                        $peopleCount = count($peopleList);
-                        $tripRowCount += $peopleCount;
+                    $printGroups = function_exists('tripTicketGroupPrintRows')
+                        ? tripTicketGroupPrintRows($detailTrips)
+                        : array_map(static function ($row) {
+                            $people = function_exists('tripTicketPeopleList')
+                                ? tripTicketPeopleList($row)
+                                : ((!empty($row->all_people) && is_array($row->all_people)) ? $row->all_people : [['name' => '', 'role' => 'Driver']]);
+                            return [
+                                'merge_people' => false,
+                                'days' => [$row],
+                                'people' => $people,
+                            ];
+                        }, $detailTrips);
+
+                    $tripRowClock = static function (object $t): array {
                         $rowDate = $t->day_date ?? (strtotime((string) ($t->start_date ?? '')) ? date('Y-m-d', strtotime($t->start_date)) : '');
                         $depTime = $t->departure_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->start_date)));
                         $arrTime = $t->arrival_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->end_date)));
+                        return [$rowDate, $depTime, $arrTime];
+                    };
+
+                    foreach ($printGroups as $group):
+                        $peopleList = $group['people'] ?: [['name' => '', 'role' => 'Driver']];
+                        if (!empty($group['merge_people'])):
+                            $dayCount = count($group['days']);
+                            foreach ($group['days'] as $dayIdx => $t):
+                                $tripRowCount++;
+                                [$rowDate, $depTime, $arrTime] = $tripRowClock($t);
+                    ?>
+                        <tr>
+                            <td><input type="date" value="<?= e($rowDate) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $depTime) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $arrTime) ?>"></td>
+                            <td><input type="text" placeholder="km" value="<?= e((string) ($t->start_mileage ?? '')) ?>"></td>
+                            <td><input type="text" placeholder="km" value="<?= e((string) ($t->end_mileage ?? '')) ?>"></td>
+                            <td><textarea class="left auto-expand" placeholder="Destination" rows="<?= tripTicketTextareaRows($t->destination, 22) ?>"><?= e($t->destination) ?></textarea></td>
+                            <td><textarea class="left auto-expand" placeholder="Purpose" rows="<?= tripTicketTextareaRows($t->purpose, 22) ?>"><?= e($t->purpose) ?></textarea></td>
+                            <?php if ($dayIdx === 0): ?>
+                            <td class="people-span" rowspan="<?= $dayCount ?>">
+                                <?php foreach ($peopleList as $person): ?>
+                                <div class="person-line" style="display:flex; align-items:center; justify-content:flex-start; gap:0; white-space:nowrap; width:100%;">
+                                    <textarea class="left auto-expand" placeholder="Name" rows="1" maxlength="500" style="flex:0 1 auto; width:auto; min-width:0; max-width:78%; font-size:6.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 2px; border:none; background:transparent; text-align:left; display:inline-block;"><?= e(mb_convert_case($person['name'], MB_CASE_TITLE, 'UTF-8')) ?></textarea>
+                                    <?php if (($person['role'] ?? '') === 'Driver'): ?><span style="font-size:5.5px; font-weight:700; color:#dc3545; letter-spacing:.04em; flex-shrink:0; white-space:nowrap; margin-left:1px;">(DRIVER)</span><?php endif; ?>
+                                </div>
+                                <input type="hidden" class="person-role" value="<?= e($person['role'] ?? '') ?>">
+                                <?php endforeach; ?>
+                            </td>
+                            <td rowspan="<?= $dayCount ?>"><input type="text"></td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php
+                            endforeach;
+                            continue;
+                        endif;
+
+                        foreach ($group['days'] as $t):
+                        $peopleCount = count($peopleList);
+                        $tripRowCount += $peopleCount;
+                        [$rowDate, $depTime, $arrTime] = $tripRowClock($t);
 
                         foreach ($peopleList as $personIdx => $person):
                             $isFirstPerson = ($personIdx === 0);
@@ -1039,6 +1099,7 @@ if ($__verifyUrl) {
                              <td><input type="text"></td>
                         </tr>
                     <?php
+                        endforeach;
                         endforeach;
                     endforeach;
 
