@@ -41,9 +41,10 @@ if (!$request) {
     redirectWith('/?page=dashboard', 'danger', 'Request not found.');
 }
 
-// Visibility does not grant mutation rights: only the owner or an
-// Administrator / All Father may cancel a request (Plan #30).
-$canCancel = (int) $request->user_id === (int) userId() || isAdmin();
+// Visibility does not grant mutation rights: only the requester, the
+// colleague who filed on their behalf, or an Administrator / All Father
+// may cancel a request (Plan #30).
+$canCancel = isRequestRequesterOrFiler($request) || isAdmin();
 
 if (!$canCancel) {
     redirectWith('/?page=requests&action=view&id=' . $requestId, 'danger', 'You cannot cancel this request.');

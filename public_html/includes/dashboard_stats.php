@@ -197,9 +197,9 @@ function dashboardStatsForUser(): array
             'rows' => dashboardMapQueueRows(db()->fetchAll(
                 "SELECT r.id, r.purpose as title, r.status, r.updated_at, d.name as meta, r.destination
                  FROM requests r JOIN departments d ON r.department_id = d.id
-                 WHERE r.user_id = ? AND r.status IN ('revision','pending','pending_motorpool') AND r.deleted_at IS NULL
+                 WHERE (r.user_id = ? OR r.created_by_user_id = ?) AND r.status IN ('revision','pending','pending_motorpool') AND r.deleted_at IS NULL
                  ORDER BY r.updated_at DESC LIMIT 8",
-                [$userId]
+                [$userId, $userId]
             ), 'request'),
         ];
         $upcoming = dashboardUpcomingTrips(null, 5, $userId);
@@ -466,7 +466,8 @@ function dashboardUpcomingTrips(?int $departmentId, int $limit = 5, ?int $userId
         $params[] = $departmentId;
     }
     if ($userId) {
-        $sql .= ' AND r.user_id = ?';
+        $sql .= ' AND (r.user_id = ? OR r.created_by_user_id = ?)';
+        $params[] = $userId;
         $params[] = $userId;
     }
     $sql .= ' ORDER BY r.start_datetime ASC LIMIT ' . (int) $limit;

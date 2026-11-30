@@ -18,7 +18,8 @@ $params = [];
 $whereClause = 'r.deleted_at IS NULL';
 
 if (!$canViewAll) {
-    $whereClause .= ' AND r.user_id = ?';
+    $whereClause .= ' AND ' . requestOwnerOrFilerSql('r');
+    $params[] = userId();
     $params[] = userId();
 }
 
@@ -39,9 +40,11 @@ $requests = db()->fetchAll(
             dr.license_number as driver_license,
             dr_u.name as driver_name,
             appr.name as approver_name,
-            mph.name as motorpool_name
+            mph.name as motorpool_name,
+            creator.name as created_by_name
      FROM requests r
      JOIN users u ON r.user_id = u.id
+     LEFT JOIN users creator ON r.created_by_user_id = creator.id
      JOIN departments d ON r.department_id = d.id
      LEFT JOIN vehicles v ON r.vehicle_id = v.id AND v.deleted_at IS NULL
      LEFT JOIN drivers dr ON r.driver_id = dr.id AND dr.deleted_at IS NULL
@@ -211,9 +214,7 @@ require_once INCLUDES_PATH . '/header.php';
                         <tr>
                             <th>ID</th>
                             <th>Date/Time</th>
-                            <?php if ($canViewAll): ?>
                             <th>Requester</th>
-                            <?php endif; ?>
                             <th>Purpose</th>
                             <th>Destination</th>
                             <th>Vehicle</th>
@@ -225,19 +226,25 @@ require_once INCLUDES_PATH . '/header.php';
                     </thead>
                     <tbody>
                         <?php foreach ($requests as $request): ?>
-                        <?php $isOwner = (int) $request->user_id === (int) userId(); ?>
+                        <?php $isOwner = isRequestRequesterOrFiler($request); ?>
                         <tr>
                             <td><strong>#<?= $request->id ?></strong></td>
                             <td>
                                 <div><?= formatDateTime($request->start_datetime) ?></div>
                                 <small class="text-muted">to <?= formatDateTime($request->end_datetime) ?></small>
                             </td>
-                            <?php if ($canViewAll): ?>
                             <td>
                                 <div><?= e($request->requester_name) ?></div>
+                                <?php if (requestIsFiledOnBehalf($request)): ?>
+                                    <?php if ((int) requestCreatedByUserId($request) === (int) userId()): ?>
+                                <small class="text-primary">Filed by me</small>
+                                    <?php else: ?>
+                                <small class="text-muted">Filed by <?= e($request->created_by_name ?: 'colleague') ?></small>
+                                    <?php endif; ?>
+                                <?php else: ?>
                                 <small class="text-muted"><?= e($request->department_name) ?></small>
+                                <?php endif; ?>
                             </td>
-                            <?php endif; ?>
                             <td><?= truncate($request->purpose, 30) ?></td>
                             <td><?= truncate($request->destination, 25) ?></td>
                             <td>

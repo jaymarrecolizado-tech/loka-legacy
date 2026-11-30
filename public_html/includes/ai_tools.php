@@ -67,8 +67,8 @@ if (!defined('AI_TOOLS_LOADED')) {
                     $rows = db()->fetchAll(
                         "SELECT id, status, destination, purpose, start_datetime, end_datetime
                          FROM requests
-                         WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
-                        [(int) $q, userId()]
+                         WHERE id = ? AND (user_id = ? OR created_by_user_id = ?) AND deleted_at IS NULL",
+                        [(int) $q, userId(), userId()]
                     );
                 } else {
                     $like = '%' . $q . '%';
@@ -76,10 +76,10 @@ if (!defined('AI_TOOLS_LOADED')) {
                         "SELECT r.id, r.status, r.destination, r.purpose, r.start_datetime, r.end_datetime, v.plate_number
                          FROM requests r
                          LEFT JOIN vehicles v ON v.id = r.vehicle_id
-                         WHERE r.user_id = ? AND r.deleted_at IS NULL
+                         WHERE (r.user_id = ? OR r.created_by_user_id = ?) AND r.deleted_at IS NULL
                            AND (r.destination LIKE ? OR r.purpose LIKE ? OR v.plate_number LIKE ?)
                          ORDER BY r.start_datetime DESC LIMIT 10",
-                        [userId(), $like, $like, $like]
+                        [userId(), userId(), $like, $like, $like]
                     );
                 }
                 $out = array_map(static fn($r) => [

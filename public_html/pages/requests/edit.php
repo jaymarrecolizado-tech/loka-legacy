@@ -23,8 +23,8 @@ if (!$request) {
     redirectWith('/?page=requests', 'danger', 'Request not found.');
 }
 
-// Check ownership
-if ($request->user_id !== userId() && !isAdmin()) {
+// Check ownership — actual requester or the colleague who filed on their behalf
+if (!isRequestRequesterOrFiler($request) && !isAdmin()) {
     redirectWith('/?page=requests', 'danger', 'You can only edit your own requests.');
 }
 
@@ -51,7 +51,7 @@ $employees = db()->fetchAll(
      LEFT JOIN departments d ON u.department_id = d.id
      WHERE u.status = 'active' AND u.deleted_at IS NULL AND u.id != ?
      ORDER BY u.name",
-    [userId()]
+    [$request->user_id]
 );
 
 // Get department approvers (approver or admin role in any department)
@@ -123,14 +123,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         return !empty(trim($p));
     });
     
-    // Passenger count = selected passengers + requester (1)
-    $passengerCount = count($passengerIds) + 1;
-    
+    $passengerIds = filterCompanionPassengerIds(array_values($passengerIds), (int) $request->user_id);
+    $requesterDriverId = driverRecordIdForUser((int) $request->user_id);
+    $lockRequesterAsDriver = requestIsFiledOnBehalf($request) && $requesterDriverId !== null;
+
     $vehicleId = postInt('vehicle_id') ?: null;
     $notes = postSafe('notes', '', 1000);
     $approverId = postInt('approver_id');
     $motorpoolHeadId = postInt('motorpool_head_id');
     $requestedDriverId = postInt('requested_driver_id') ?: null;
+    if ($lockRequesterAsDriver) {
+        $requestedDriverId = $requesterDriverId;
+    }
+    $passengerCount = requestPassengerTotal(count($passengerIds), $lockRequesterAsDriver);
 
     // Validation
     $manilaTz = new DateTimeZone('Asia/Manila');
@@ -339,15 +344,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             
-            // Recalculate actual passenger count from database (requester + passengers)
-            $actualPassengerCount = db()->fetch(
-                "SELECT COUNT(*) + 1 as count FROM request_passengers WHERE request_id = ?",
-                [$requestId]
-            )->count;
-            
-            // Update passenger_count with actual count
             db()->update('requests', [
-                'passenger_count' => $actualPassengerCount
+                'passenger_count' => countRequestPassengers($requestId)
             ], 'id = ?', [$requestId]);
 
             // Check if details changed - notify existing passengers
@@ -648,8 +646,11 @@ require_once INCLUDES_PATH . '/header.php';
 
                             <!-- Requested Driver -->
                             <div class="col-md-6 mt-3">
+                                <?php
+                                $editLockDriver = requestIsFiledOnBehalf($request) && driverRecordIdForUser((int) $request->user_id);
+                                ?>
                                 <label for="requested_driver_id" class="form-label">Requested Driver (Optional)</label>
-                                <select class="form-select" id="requested_driver_id" name="requested_driver_id">
+                                <select class="form-select" id="requested_driver_id" name="requested_driver_id" <?= $editLockDriver ? 'disabled' : '' ?>>
                                     <option value="">No preference</option>
                                     <?php foreach ($allDrivers as $driver): 
                                         $driver = (object) $driver;
@@ -659,7 +660,9 @@ require_once INCLUDES_PATH . '/header.php';
                                     </option>
                                     <?php endforeach; ?>
                                 </select>
-                                <small class="text-muted">You can request a specific driver. Motorpool will confirm availability.</small>
+                                <small class="text-muted"><?= $editLockDriver
+                                    ? 'The actual requester is a fleet driver, so they stay requested as the driver (not passenger #1).'
+                                    : 'You can request a specific driver. Motorpool will confirm availability.' ?></small>
                             </div>
                         </div>
 

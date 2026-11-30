@@ -15,6 +15,7 @@ require_once __DIR__ . '/vehicle_observations.php';
 require_once __DIR__ . '/vehicle_care.php';
 require_once __DIR__ . '/report_helpers.php';
 require_once __DIR__ . '/gas_voucher_print.php';
+require_once __DIR__ . '/request_on_behalf.php';
 
 /**
  * Get database instance
@@ -1758,7 +1759,9 @@ function guardVisibleRequestStatuses(): array
 }
 
 /**
- * Total passengers for a request = companions in request_passengers + requester.
+ * Total passengers for a request = companions in request_passengers
+ * plus the requester, unless this was filed on behalf of a tagged driver
+ * (that person is the requested/assigned driver, not passenger #1).
  */
 function countRequestPassengers(int $requestId): int
 {
@@ -1766,7 +1769,20 @@ function countRequestPassengers(int $requestId): int
         "SELECT COUNT(*) FROM request_passengers WHERE request_id = ?",
         [$requestId]
     );
-    return $companions + 1;
+    $row = db()->fetch(
+        "SELECT r.user_id, r.created_by_user_id, r.requested_driver_id, r.driver_id,
+                d1.user_id AS requested_driver_user_id, d2.user_id AS assigned_driver_user_id
+         FROM requests r
+         LEFT JOIN drivers d1 ON d1.id = r.requested_driver_id AND d1.deleted_at IS NULL
+         LEFT JOIN drivers d2 ON d2.id = r.driver_id AND d2.deleted_at IS NULL
+         WHERE r.id = ?",
+        [$requestId]
+    );
+    if (!$row) {
+        return $companions + 1;
+    }
+    $skipRequester = requestIsFiledOnBehalf($row) && requestRequesterIsDriver($row);
+    return requestPassengerTotal($companions, $skipRequester);
 }
 
 /**

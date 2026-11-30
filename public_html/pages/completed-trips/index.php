@@ -91,8 +91,9 @@ if ($canViewAll) {
     $params[] = $driver->id;
     $params[] = $driver->id;
 } else {
-    // Requesters and other roles see only their own completed trips
-    $sql .= " AND r.user_id = ?";
+    // Requesters and other roles see trips they requested or filed for a colleague
+    $sql .= ' AND ' . requestOwnerOrFilerSql('r');
+    $params[] = userId();
     $params[] = userId();
 }
 

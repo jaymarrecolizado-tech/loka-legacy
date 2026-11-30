@@ -25,6 +25,21 @@ $availableVehicles = getAvailableVehicles();
 // Get all active employees for passenger selection (cached)
 $employees = getEmployees();
 
+$actorDeptId = (int) (currentUser()->department_id ?? 0);
+$onBehalfColleagues = [];
+if ($actorDeptId > 0) {
+    $onBehalfColleagues = db()->fetchAll(
+        "SELECT u.id, u.name, u.email, u.department_id, d.name as department_name, drv.id as driver_record_id
+         FROM users u
+         LEFT JOIN departments d ON u.department_id = d.id
+         LEFT JOIN drivers drv ON drv.user_id = u.id AND drv.deleted_at IS NULL
+         WHERE u.status = 'active' AND u.deleted_at IS NULL
+         AND u.department_id = ? AND u.id != ?
+         ORDER BY u.name",
+        [$actorDeptId, userId()]
+    );
+}
+
 // Get department approvers (cached)
 $approvers = getApprovers();
 
@@ -148,15 +163,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') !== 'save_workflow' 
     $passengerIds = array_filter($passengerIds, function($p) {
         return !empty(trim($p));
     });
-    
-    // Passenger count = selected passengers + requester (1)
-    $passengerCount = count($passengerIds) + 1;
-    
-$vehicleId = postInt('vehicle_id') ?: null;
+
+    $actor = currentUser();
+    $onBehalfOf = postInt('on_behalf_of') ?: (int) $actor->id;
+    $requesterUser = $actor;
+    if ($onBehalfOf !== (int) $actor->id) {
+        $found = db()->fetch(
+            "SELECT id, name, email, department_id FROM users
+             WHERE id = ? AND deleted_at IS NULL AND status = 'active'",
+            [$onBehalfOf]
+        );
+        if (!$found) {
+            $errors[] = 'The selected requester was not found or is inactive.';
+        } elseif (!canFileOnBehalfOf(
+            isset($actor->department_id) ? (int) $actor->department_id : null,
+            (int) $actor->id,
+            isset($found->department_id) ? (int) $found->department_id : null,
+            (int) $found->id
+        )) {
+            $errors[] = 'You can only file a request for a colleague in your department.';
+        } else {
+            $requesterUser = $found;
+        }
+    }
+    $requesterUserId = (int) $requesterUser->id;
+    $requesterDeptId = (int) ($requesterUser->department_id ?? 0) ?: (int) ($actor->department_id ?? 0);
+    $passengerIds = filterCompanionPassengerIds(array_values($passengerIds), $requesterUserId);
+    $onBehalf = $requesterUserId !== (int) $actor->id;
+    $requesterDriverId = $onBehalf ? driverRecordIdForUser($requesterUserId) : null;
+    $lockRequesterAsDriver = $onBehalf && $requesterDriverId !== null;
+
+    $vehicleId = postInt('vehicle_id') ?: null;
     $notes = postSafe('notes', '', 1000);
     $approverId = postInt('approver_id');
     $motorpoolHeadId = postInt('motorpool_head_id');
     $requestedDriverId = postInt('requested_driver_id') ?: null;
+    if ($lockRequesterAsDriver) {
+        $requestedDriverId = $requesterDriverId;
+    }
+    $passengerCount = requestPassengerTotal(count($passengerIds), $lockRequesterAsDriver);
     
     // Booking rules already loaded above (shared helper)
     $maxAdvanceDays = $bookingSettings['max_advance_booking_days'];
@@ -218,14 +263,15 @@ $vehicleId = postInt('vehicle_id') ?: null;
         );
         
         if ($vehicle && $vehicle->passenger_capacity > 0 && $passengerCount > $vehicle->passenger_capacity) {
-            $errors[] = "This vehicle can only accommodate {$vehicle->passenger_capacity} passengers, but you have {$passengerCount} passengers (including yourself). Please select a larger vehicle or reduce passengers.";
+            $who = $onBehalf ? 'the requester' : 'yourself';
+            $errors[] = "This vehicle can only accommodate {$vehicle->passenger_capacity} passengers, but you have {$passengerCount} passengers (including {$who}). Please select a larger vehicle or reduce passengers.";
         }
     }
     
     // Attached OB Pass Slip (Plan #22) — must be the requester's approved slip on the trip date
     $obRequestId = postInt('ob_request_id') ?: null;
     if ($obRequestId) {
-        $obError = obValidateBind($obRequestId, (int) userId(), $startDatetime);
+        $obError = obValidateBind($obRequestId, $requesterUserId, $startDatetime);
         if ($obError !== null) {
             $errors[] = $obError;
         }
@@ -247,7 +293,7 @@ $vehicleId = postInt('vehicle_id') ?: null;
              AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
              AND deleted_at IS NULL
              LIMIT 1",
-            [userId(), $destination, $purpose, $startDatetime]
+            [$requesterUserId, $destination, $purpose, $startDatetime]
         );
         if ($dupe) {
             redirectWith(
@@ -266,8 +312,9 @@ $vehicleId = postInt('vehicle_id') ?: null;
             
             // Insert request with selected approvers
             $insertData = [
-                'user_id' => userId(),
-                'department_id' => currentUser()->department_id,
+                'user_id' => $requesterUserId,
+                'created_by_user_id' => (int) $actor->id,
+                'department_id' => $requesterDeptId,
                 'approver_id' => $approverId,
                 'motorpool_head_id' => $motorpoolHeadId,
                 'requested_driver_id' => $requestedDriverId,
@@ -346,21 +393,14 @@ $vehicleId = postInt('vehicle_id') ?: null;
                 }
             }
             
-            // Recalculate actual passenger count from database (requester + passengers)
-            $actualPassengerCount = db()->fetch(
-                "SELECT COUNT(*) + 1 as count FROM request_passengers WHERE request_id = ?",
-                [$requestId]
-            )->count;
-            
-            // Update passenger_count with actual count
             db()->update('requests', [
-                'passenger_count' => $actualPassengerCount
+                'passenger_count' => countRequestPassengers($requestId)
             ], 'id = ?', [$requestId]);
             
             // Create approval workflow record
             db()->insert('approval_workflow', [
                 'request_id' => $requestId,
-                'department_id' => currentUser()->department_id,
+                'department_id' => $requesterDeptId,
                 'step' => 'department',
                 'status' => 'pending',
                 'created_at' => date(DATETIME_FORMAT),
@@ -374,21 +414,39 @@ $vehicleId = postInt('vehicle_id') ?: null;
             
             $deferredNotifications = [];
             
-            // Queue requester confirmation
+            // Queue filer confirmation
             $deferredNotifications[] = [
-                'user_id' => userId(),
+                'user_id' => (int) $actor->id,
                 'type' => 'request_confirmation',
                 'title' => 'Request Submitted Successfully',
-                'message' => 'Your vehicle request to ' . $destination . ' on ' . date('M j, Y g:i A', strtotime($startDatetime)) . ' has been submitted and is awaiting approval.',
+                'message' => ($onBehalf
+                    ? 'You submitted a vehicle request for ' . $requesterUser->name . ' to '
+                    : 'Your vehicle request to ')
+                    . $destination . ' on ' . date('M j, Y g:i A', strtotime($startDatetime))
+                    . ' has been submitted and is awaiting approval.',
                 'link' => '/?page=requests&action=view&id=' . $requestId
             ];
+
+            if ($onBehalf) {
+                $deferredNotifications[] = [
+                    'user_id' => $requesterUserId,
+                    'type' => 'request_filed_on_behalf',
+                    'title' => 'A vehicle request was filed in your name',
+                    'message' => $actor->name . ' submitted a vehicle request for you to ' . $destination
+                        . ' on ' . date('M j, Y g:i A', strtotime($startDatetime))
+                        . '. It is awaiting approval.',
+                    'link' => '/?page=requests&action=view&id=' . $requestId
+                ];
+            }
             
             // Queue approver notification
             $deferredNotifications[] = [
                 'user_id' => $approverId,
                 'type' => 'request_submitted',
                 'title' => 'New Request Awaiting Your Approval',
-                'message' => currentUser()->name . ' submitted a vehicle request for ' . $destination . ' on ' . date('M j, Y', strtotime($startDatetime)) . '. You have been selected as the approver.',
+                'message' => currentUser()->name . ' submitted a vehicle request'
+                    . ($onBehalf ? ' for ' . $requesterUser->name : '')
+                    . ' for ' . $destination . ' on ' . date('M j, Y', strtotime($startDatetime)) . '. You have been selected as the approver.',
                 'link' => '/?page=approvals&action=view&id=' . $requestId
             ];
 
@@ -410,7 +468,10 @@ $vehicleId = postInt('vehicle_id') ?: null;
                 'passenger_count' => $passengerCount,
                 'approver_id' => $approverId,
                 'motorpool_head_id' => $motorpoolHeadId,
-                'requested_driver_id' => $requestedDriverId
+                'requested_driver_id' => $requestedDriverId,
+                'user_id' => $requesterUserId,
+                'created_by_user_id' => (int) $actor->id,
+                'on_behalf' => $onBehalf
             ]);
             
             db()->commit();
@@ -437,8 +498,9 @@ $vehicleId = postInt('vehicle_id') ?: null;
                 '/?page=requests&action=view&id=' . $requestId
             );
             
-            // Notify requested driver (if specified)
-            if ($requestedDriverId) {
+            // Notify requested driver (if specified). Skip when that driver
+            // is the on-behalf requester — they already got the filer notice.
+            if ($requestedDriverId && !($lockRequesterAsDriver && (int) $requestedDriverId === (int) $requesterDriverId)) {
                 notifyDriver(
                     $requestedDriverId,
                     'driver_requested',
@@ -508,6 +570,35 @@ require_once INCLUDES_PATH . '/header.php';
                         <input type="hidden" name="passengers_json" id="passengers_json" value="">
                         
                         <div class="row g-3">
+                            <?php if (!empty($onBehalfColleagues)): ?>
+                            <div class="col-12">
+                                <label for="on_behalf_of" class="form-label">Requesting for <span class="text-danger">*</span></label>
+                                <select class="form-select" id="on_behalf_of" name="on_behalf_of">
+                                    <option value="<?= (int) userId() ?>"
+                                            data-name="<?= e(currentUser()->name) ?>"
+                                            data-email="<?= e(currentUser()->email) ?>"
+                                            data-is-driver="0"
+                                            <?= (int) post('on_behalf_of', userId()) === (int) userId() ? 'selected' : '' ?>>
+                                        Myself (<?= e(currentUser()->name) ?>)
+                                    </option>
+                                    <?php foreach ($onBehalfColleagues as $colleague): ?>
+                                    <?php $colleague = (object) $colleague; ?>
+                                    <option value="<?= (int) $colleague->id ?>"
+                                            data-name="<?= e($colleague->name) ?>"
+                                            data-email="<?= e($colleague->email) ?>"
+                                            data-is-driver="<?= !empty($colleague->driver_record_id) ? '1' : '0' ?>"
+                                            data-driver-id="<?= (int) ($colleague->driver_record_id ?? 0) ?>"
+                                            <?= (int) post('on_behalf_of') === (int) $colleague->id ? 'selected' : '' ?>>
+                                        <?= e($colleague->name) ?><?= !empty($colleague->driver_record_id) ? ' (Driver)' : '' ?>
+                                    </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <small class="text-muted">Same department only. The selected person is the actual requester. If they are a fleet driver they are requested as the driver, not passenger #1.</small>
+                            </div>
+                            <?php else: ?>
+                            <input type="hidden" name="on_behalf_of" id="on_behalf_of" value="<?= (int) userId() ?>"
+                                   data-name="<?= e(currentUser()->name) ?>" data-email="<?= e(currentUser()->email) ?>" data-is-driver="0">
+                            <?php endif; ?>
                             <!-- Date/Time -->
                             <div class="col-md-6">
                                 <label for="start_datetime" class="form-label">Start Date/Time <span class="text-danger">*</span></label>
@@ -644,7 +735,7 @@ require_once INCLUDES_PATH . '/header.php';
                                     <i class="bi bi-exclamation-triangle me-1"></i>
                                     <span class="message"></span>
                                 </div>
-                                <small class="text-muted">You can request a specific driver. Motorpool will confirm availability.</small>
+                                <small class="text-muted" id="requestedDriverHint">You can request a specific driver. Motorpool will confirm availability.</small>
                             </div>
                         </div>
                         
@@ -888,14 +979,15 @@ require_once INCLUDES_PATH . '/header.php';
             <div class="card mt-3">
                 <div class="card-body">
                     <h6><i class="bi bi-person me-2"></i>Requester Info</h6>
-                    <p class="mb-1"><strong><?= e(currentUser()->name) ?></strong></p>
-                    <p class="mb-1 text-muted small"><?= e(currentUser()->email) ?></p>
-                    <p class="mb-0">
+                    <p class="mb-1"><strong id="requesterInfoName"><?= e(currentUser()->name) ?></strong></p>
+                    <p class="mb-1 text-muted small" id="requesterInfoEmail"><?= e(currentUser()->email) ?></p>
+                    <p class="mb-0" id="requesterInfoDept">
                         <?php 
                         $dept = db()->fetch("SELECT name FROM departments WHERE id = ?", [currentUser()->department_id]);
                         echo e($dept->name ?? 'No Department');
                         ?>
                     </p>
+                    <p class="mb-0 mt-2 small text-muted d-none" id="requesterInfoFiledBy">Filed by <?= e(currentUser()->name) ?></p>
                 </div>
             </div>
             
@@ -1031,6 +1123,78 @@ ob_start();
 <script>
 (function() {
     'use strict';
+
+    const selfUserId = <?= (int) userId() ?>;
+    const selfUserName = <?= json_encode(currentUser()->name, JSON_UNESCAPED_UNICODE) ?>;
+    const selfUserEmail = <?= json_encode(currentUser()->email, JSON_UNESCAPED_UNICODE) ?>;
+
+    function lokaRequesterState() {
+        const sel = document.getElementById('on_behalf_of');
+        if (!sel) {
+            return { id: selfUserId, name: selfUserName, email: selfUserEmail, isDriver: false, onBehalf: false, driverId: 0 };
+        }
+        const opt = sel.options ? sel.options[sel.selectedIndex] : null;
+        const id = parseInt(sel.value, 10) || selfUserId;
+        const onBehalf = id !== selfUserId;
+        const isDriver = !!(opt && opt.dataset && opt.dataset.isDriver === '1' && onBehalf);
+        return {
+            id: id,
+            name: (opt && opt.dataset && opt.dataset.name) ? opt.dataset.name : selfUserName,
+            email: (opt && opt.dataset && opt.dataset.email) ? opt.dataset.email : selfUserEmail,
+            isDriver: isDriver,
+            onBehalf: onBehalf,
+            driverId: (opt && opt.dataset) ? parseInt(opt.dataset.driverId || '0', 10) : 0
+        };
+    }
+
+    function syncOnBehalfUi() {
+        const state = lokaRequesterState();
+        const nameEl = document.getElementById('requesterInfoName');
+        const emailEl = document.getElementById('requesterInfoEmail');
+        const filedEl = document.getElementById('requesterInfoFiledBy');
+        if (nameEl) nameEl.textContent = state.name;
+        if (emailEl) emailEl.textContent = state.email;
+        if (filedEl) {
+            filedEl.classList.toggle('d-none', !state.onBehalf);
+        }
+
+        document.querySelectorAll('.employee-item').forEach(function (item) {
+            const box = item.querySelector('.passenger-checkbox');
+            if (!box) return;
+            const isRequester = String(box.value) === String(state.id);
+            item.classList.toggle('d-none', isRequester);
+            if (isRequester && box.checked) {
+                box.checked = false;
+                if (window.passengerManager) {
+                    window.passengerManager.removePassenger(box.value);
+                }
+            }
+        });
+
+        const driverSelect = document.getElementById('requested_driver_id');
+        const hint = document.getElementById('requestedDriverHint');
+        if (driverSelect) {
+            if (state.isDriver && state.driverId) {
+                driverSelect.value = String(state.driverId);
+                driverSelect.disabled = true;
+                if (hint) hint.textContent = state.name + ' is a fleet driver, so they are requested as the driver (not passenger #1).';
+            } else {
+                driverSelect.disabled = false;
+                if (hint) hint.textContent = 'You can request a specific driver. Motorpool will confirm availability.';
+            }
+        }
+
+        const obWrap = document.getElementById('ob_request_id');
+        if (obWrap) {
+            const group = obWrap.closest('.mb-3');
+            if (group) group.classList.toggle('d-none', state.onBehalf);
+            if (state.onBehalf) obWrap.value = '';
+        }
+
+        if (window.passengerManager) {
+            window.passengerManager.updateDisplay();
+        }
+    }
     
     /**
      * Passenger Selection Manager
@@ -1327,12 +1491,20 @@ ob_start();
         }
         
         updateDisplay() {
-            const count = this.selectedPassengers.size + 1; // +1 for requester
+            const state = lokaRequesterState();
+            const count = this.selectedPassengers.size + (state.isDriver ? 0 : 1);
             
             // Update count badge
             const passengerCountText = document.getElementById('passengerCountText');
             if (passengerCountText) {
-                const label = count === 1 ? 'Passenger (You)' : 'Passengers (Including You)';
+                let label;
+                if (state.isDriver) {
+                    label = count === 0 ? 'Driver is the requester (not a passenger)' : 'Passengers (requester is the driver)';
+                } else if (state.onBehalf) {
+                    label = count === 1 ? 'Passenger (Requester included)' : 'Passengers (Requester included)';
+                } else {
+                    label = count === 1 ? 'Passenger (You)' : 'Passengers (Including You)';
+                }
                 passengerCountText.innerHTML = '<span class="badge bg-primary rounded-pill">' + count + '</span>' +
                                              '<span class="small text-muted ms-1">' + label + '</span>';
             }
@@ -1361,13 +1533,15 @@ ob_start();
             const passengerList = document.getElementById('passengerList');
             if (!passengerList) return;
             
+            const state = lokaRequesterState();
+            const roleLabel = state.isDriver ? 'Requester / Driver' : 'Requester';
             let html = '<li class="mb-2 d-flex align-items-center">' +
                 '<div class="bg-primary bg-opacity-10 p-2 rounded-circle me-3">' +
                     '<i class="bi bi-person-fill text-primary"></i>' +
                 '</div>' +
                 '<div>' +
-                    '<div class="fw-bold small"><?= e(currentUser()->name) ?></div>' +
-                    '<div class="x-small text-primary fw-medium">Requester</div>' +
+                    '<div class="fw-bold small">' + this.escapeHtml(state.name) + '</div>' +
+                    '<div class="x-small text-primary fw-medium">' + roleLabel + '</div>' +
                 '</div>' +
             '</li>';
             
@@ -1472,6 +1646,21 @@ ob_start();
     
     // Make it globally accessible
     window.passengerManager = passengerManager;
+
+    const onBehalfSelect = document.getElementById('on_behalf_of');
+    if (onBehalfSelect && onBehalfSelect.tagName === 'SELECT') {
+        onBehalfSelect.addEventListener('change', syncOnBehalfUi);
+    }
+    const requestForm = document.getElementById('requestForm');
+    if (requestForm) {
+        requestForm.addEventListener('submit', function () {
+            const driverSelect = document.getElementById('requested_driver_id');
+            if (driverSelect && driverSelect.disabled) {
+                driverSelect.disabled = false;
+            }
+        });
+    }
+    syncOnBehalfUi();
     
     // Destination Manager - Handle multiple sequential destinations
     class DestinationManager {
