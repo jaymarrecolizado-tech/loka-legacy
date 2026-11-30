@@ -8,7 +8,7 @@
  *   driver/guard scopes so a privileged account tagged as a driver keeps
  *   the system-wide view
  * - Driver-only accounts: only their completed trips
- * - Guard: trips they dispatched/received
+ * - Guard: all completed fleet trips (gate log / audit)
  * - Requester and other roles: their own completed trips
  */
 
@@ -83,16 +83,13 @@ $params = [STATUS_COMPLETED];
 if ($canViewAll) {
     // Approver and above see all completed trips in the system.
     // No additional filtering needed.
+} elseif (isGuard() || $role === ROLE_GUARD) {
+    // Guards see every completed fleet trip, not only the ones they stamped.
 } elseif ($isDriver) {
     // Driver-only accounts see their own completed trips
     $sql .= " AND (r.driver_id = ? OR r.requested_driver_id = ?)";
     $params[] = $driver->id;
     $params[] = $driver->id;
-} elseif ($role === ROLE_GUARD) {
-    // Guards see trips they dispatched or received
-    $sql .= " AND (r.dispatch_guard_id = ? OR r.arrival_guard_id = ?)";
-    $params[] = userId();
-    $params[] = userId();
 } else {
     // Requesters and other roles see only their own completed trips
     $sql .= " AND r.user_id = ?";
@@ -168,10 +165,10 @@ require_once INCLUDES_PATH . '/header.php';
             <p class="text-muted mb-0">
                 <?php if ($canViewAll): ?>
                     All completed trips in the system
+                <?php elseif (isGuard() || $role === ROLE_GUARD): ?>
+                    All completed fleet trips
                 <?php elseif ($isDriver): ?>
                     Your completed trip history
-                <?php elseif ($role === ROLE_GUARD): ?>
-                    Trips you tracked at the gate
                 <?php else: ?>
                     Your completed trip history
                 <?php endif; ?>

@@ -1743,7 +1743,18 @@ function canGuardViewActiveTrip(object $request): bool
         return false;
     }
 
-    return in_array($request->status, [STATUS_APPROVED, STATUS_COMPLETED], true);
+    return in_array($request->status, guardVisibleRequestStatuses(), true);
+}
+
+/**
+ * Gate lists: approved trips still in motion, plus completed trips
+ * after the guard records arrival (status becomes completed).
+ *
+ * @return list<string>
+ */
+function guardVisibleRequestStatuses(): array
+{
+    return [STATUS_APPROVED, STATUS_COMPLETED];
 }
 
 /**

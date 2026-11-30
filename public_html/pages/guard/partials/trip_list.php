@@ -44,7 +44,7 @@
                         <?php elseif ($filter === 'pending_arrival'): ?>
                             No vehicles currently on trip.
                         <?php elseif ($filter === 'completed'): ?>
-                            No trips completed today.
+                            No completed trips.
                         <?php else: ?>
                             No trips found.
                         <?php endif; ?>
@@ -163,6 +163,13 @@
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+            <?php endif; ?>
+            <?php if ($filter === 'completed'): ?>
+                <div class="text-center mt-3">
+                    <a href="<?= APP_URL ?>/?page=completed-trips" class="btn btn-sm btn-outline-success">
+                        <i class="bi bi-check-all me-1"></i>View all completed trips
+                    </a>
                 </div>
             <?php endif; ?>
         </div>

@@ -33,25 +33,28 @@ $sql = "SELECT r.*,
      LEFT JOIN users mph ON r.motorpool_head_id = mph.id
      LEFT JOIN users dispatch_guard ON r.dispatch_guard_id = dispatch_guard.id
      LEFT JOIN users arrival_guard ON r.arrival_guard_id = arrival_guard.id
-     WHERE r.status = 'approved'
+     WHERE r.status IN (?, ?)
      AND r.deleted_at IS NULL";
 
-$params = [];
+$params = guardVisibleRequestStatuses();
 
 switch ($filter) {
     case 'pending_dispatch':
-        $sql .= " AND r.status = 'approved' AND r.actual_dispatch_datetime IS NULL";
+        $sql .= " AND r.status = ? AND r.actual_dispatch_datetime IS NULL";
+        $params[] = STATUS_APPROVED;
         break;
     case 'pending_arrival':
-        $sql .= " AND r.status = 'approved' AND r.actual_dispatch_datetime IS NOT NULL
+        $sql .= " AND r.status = ? AND r.actual_dispatch_datetime IS NOT NULL
                   AND r.actual_arrival_datetime IS NULL";
+        $params[] = STATUS_APPROVED;
         break;
     case 'completed':
-        $sql .= " AND r.status = 'approved' AND r.actual_arrival_datetime IS NOT NULL";
+        $sql .= " AND (r.status = ? OR r.actual_arrival_datetime IS NOT NULL)";
+        $params[] = STATUS_COMPLETED;
         break;
     case 'today':
     default:
-        $sql .= " AND r.status = 'approved' AND DATE(r.start_datetime) = ?";
+        $sql .= " AND DATE(r.start_datetime) = ?";
         $params[] = $today;
         break;
 }
@@ -63,25 +66,26 @@ $trips = db()->fetchAll($sql, $params);
 $statsToday = db()->fetch(
     "SELECT
         COUNT(*) as total_scheduled,
-        SUM(CASE WHEN actual_dispatch_datetime IS NULL THEN 1 ELSE 0 END) as pending_dispatch,
-        SUM(CASE WHEN actual_dispatch_datetime IS NOT NULL AND actual_arrival_datetime IS NULL THEN 1 ELSE 0 END) as on_trip,
-        SUM(CASE WHEN actual_arrival_datetime IS NOT NULL THEN 1 ELSE 0 END) as completed
+        SUM(CASE WHEN status = ? AND actual_dispatch_datetime IS NULL THEN 1 ELSE 0 END) as pending_dispatch,
+        SUM(CASE WHEN status = ? AND actual_dispatch_datetime IS NOT NULL AND actual_arrival_datetime IS NULL THEN 1 ELSE 0 END) as on_trip,
+        SUM(CASE WHEN status = ? OR actual_arrival_datetime IS NOT NULL THEN 1 ELSE 0 END) as completed
      FROM requests
-     WHERE status = 'approved'
+     WHERE status IN (?, ?)
      AND DATE(start_datetime) = ?
      AND deleted_at IS NULL",
-    [$today]
+    [STATUS_APPROVED, STATUS_APPROVED, STATUS_COMPLETED, STATUS_APPROVED, STATUS_COMPLETED, $today]
 );
 
 $tabCounts = db()->fetch(
     "SELECT
         COUNT(*) as all_scheduled,
-        SUM(CASE WHEN actual_dispatch_datetime IS NULL THEN 1 ELSE 0 END) as all_pending_dispatch,
-        SUM(CASE WHEN actual_dispatch_datetime IS NOT NULL AND actual_arrival_datetime IS NULL THEN 1 ELSE 0 END) as all_on_trip,
-        SUM(CASE WHEN actual_arrival_datetime IS NOT NULL THEN 1 ELSE 0 END) as all_completed
+        SUM(CASE WHEN status = ? AND actual_dispatch_datetime IS NULL THEN 1 ELSE 0 END) as all_pending_dispatch,
+        SUM(CASE WHEN status = ? AND actual_dispatch_datetime IS NOT NULL AND actual_arrival_datetime IS NULL THEN 1 ELSE 0 END) as all_on_trip,
+        SUM(CASE WHEN status = ? OR actual_arrival_datetime IS NOT NULL THEN 1 ELSE 0 END) as all_completed
      FROM requests
-     WHERE status = 'approved'
-     AND deleted_at IS NULL"
+     WHERE status IN (?, ?)
+     AND deleted_at IS NULL",
+    [STATUS_APPROVED, STATUS_APPROVED, STATUS_COMPLETED, STATUS_APPROVED, STATUS_COMPLETED]
 );
 
 $obBoundByRequest = obBoundPassSlipsByRequestId();
@@ -96,7 +100,10 @@ require_once INCLUDES_PATH . '/header.php';
             <h4 class="mb-1"><i class="bi bi-shield-check me-2"></i>Guard Dashboard</h4>
             <p class="text-muted mb-0">Track vehicle dispatch and arrival times</p>
         </div>
-        <div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="<?= APP_URL ?>/?page=completed-trips" class="btn btn-outline-success">
+                <i class="bi bi-check-all me-1"></i>Completed Trips
+            </a>
             <span class="badge bg-light text-dark border">
                 <i class="bi bi-calendar3 me-1"></i><?= formatDate($today) ?>
             </span>
