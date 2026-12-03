@@ -1651,15 +1651,6 @@ ob_start();
     if (onBehalfSelect && onBehalfSelect.tagName === 'SELECT') {
         onBehalfSelect.addEventListener('change', syncOnBehalfUi);
     }
-    const requestForm = document.getElementById('requestForm');
-    if (requestForm) {
-        requestForm.addEventListener('submit', function () {
-            const driverSelect = document.getElementById('requested_driver_id');
-            if (driverSelect && driverSelect.disabled) {
-                driverSelect.disabled = false;
-            }
-        });
-    }
     syncOnBehalfUi();
     
     // Destination Manager - Handle multiple sequential destinations
@@ -1810,6 +1801,11 @@ ob_start();
                 if (combinedDest) {
                     combinedDest.value = destManager.getCombinedDestination();
                 }
+            }
+
+            const driverSelect = document.getElementById('requested_driver_id');
+            if (driverSelect && driverSelect.disabled) {
+                driverSelect.disabled = false;
             }
             
             // Debug: Log passenger count

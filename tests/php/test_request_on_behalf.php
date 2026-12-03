@@ -78,6 +78,32 @@ $functions = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/func
 
 expect('create has on_behalf_of field', str_contains($create, 'name="on_behalf_of"'), true);
 expect('create stores created_by_user_id', str_contains($create, "'created_by_user_id'"), true);
+expect(
+    'create JS declares requestForm once',
+    preg_match_all('/\bconst requestForm\b/', $create),
+    1
+);
+expect('create JS keeps destination add button', str_contains($create, 'id="addDestinationBtn"'), true);
+expect('create JS still initializes DestinationManager', str_contains($create, 'new DestinationManager()'), true);
+
+if (!preg_match('/<script>(.*)<\/script>/s', $create, $scriptMatch)) {
+    fwrite(STDERR, "FAIL create page has no script block\n");
+    $failed++;
+} else {
+    $js = preg_replace('/<\?(?:=|php).*?\?>/s', '0', $scriptMatch[1]);
+    $tmpJs = tempnam(sys_get_temp_dir(), 'loka_create_');
+    $tmpJsFile = $tmpJs . '.js';
+    rename($tmpJs, $tmpJsFile);
+    file_put_contents($tmpJsFile, $js);
+    $nodeOut = [];
+    $nodeCode = 0;
+    exec('node --check ' . escapeshellarg($tmpJsFile) . ' 2>&1', $nodeOut, $nodeCode);
+    @unlink($tmpJsFile);
+    expect('create page JS parses', $nodeCode, 0);
+    if ($nodeCode !== 0) {
+        fwrite(STDERR, implode("\n", $nodeOut) . "\n");
+    }
+}
 expect('index lists filer trips', str_contains($index, 'requestOwnerOrFilerSql'), true);
 expect('edit allows filer', str_contains($edit, 'isRequestRequesterOrFiler'), true);
 expect('cancel allows filer', str_contains($cancel, 'isRequestRequesterOrFiler'), true);
