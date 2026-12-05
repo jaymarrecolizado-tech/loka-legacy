@@ -82,6 +82,12 @@ require_once INCLUDES_PATH . '/header.php';
                     <i class="bi bi-printer me-1"></i>Print Voucher
                 </a>
                 <?php endif; ?>
+                <?php if (gasVoucherCanShowMarkUsedAction($voucher)): ?>
+                <a href="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $voucher->id ?>"
+                   class="btn btn-success">
+                    <i class="bi bi-check2-circle me-1"></i>Mark as used
+                </a>
+                <?php endif; ?>
                 <?php
                 // Plan #39 — admin workflow rollback, only when an earlier stage exists.
                 if (isAdmin()) {
@@ -401,7 +407,7 @@ require_once INCLUDES_PATH . '/header.php';
                 </div>
 
                 <!-- Used / receipt return -->
-                <div class="card mb-4">
+                <div class="card mb-4" id="mark-used">
                     <div class="card-header bg-white">
                         <h3 class="card-title mb-0"><i class="bi bi-fuel-pump me-2"></i>Used status</h3>
                     </div>

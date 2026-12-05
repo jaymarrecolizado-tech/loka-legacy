@@ -294,6 +294,12 @@ require_once INCLUDES_PATH . '/header.php';
                                         <i class="bi bi-printer"></i>
                                     </a>
                                     <?php endif; ?>
+                                    <?php if (gasVoucherCanShowMarkUsedAction($v)): ?>
+                                    <a href="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $v->id ?>"
+                                       class="btn btn-sm btn-success" title="Mark as used">
+                                        <i class="bi bi-check2-circle me-1"></i>Mark as used
+                                    </a>
+                                    <?php endif; ?>
                                     <?php if (($v->status === 'pending_review' && (isMotorpool() || isApprover() || isAdmin() || isChiefAdminFinance())) ||
                                               ($v->status === 'pending_budget' && isBudgetOfficer()) ||
                                               ($v->status === 'pending_approval' && (isAdmin() || isMotorpool() || isChiefAdminFinance()))): ?>

@@ -31,6 +31,17 @@ $used = (object) ['utilized_at' => '2026-12-07 10:00:00'];
 expect('null utilized is not used', gasVoucherIsUsed($unused), false);
 expect('timestamp utilized is used', gasVoucherIsUsed($used), true);
 
+$approved = (object) ['status' => 'approved', 'utilized_at' => null];
+$pending = (object) ['status' => 'pending_review', 'utilized_at' => null];
+$already = (object) ['status' => 'approved', 'utilized_at' => '2026-12-05 09:00:00'];
+expect('list shows mark used for approved unused', gasVoucherCanShowMarkUsedAction($approved, ROLE_ADMIN), true);
+expect('all father list action', gasVoucherCanShowMarkUsedAction($approved, ROLE_ALL_FATHER), true);
+expect('motorpool list action', gasVoucherCanShowMarkUsedAction($approved, ROLE_MOTORPOOL), true);
+expect('approver list action', gasVoucherCanShowMarkUsedAction($approved, ROLE_APPROVER), true);
+expect('no list action until approved', gasVoucherCanShowMarkUsedAction($pending, ROLE_ADMIN), false);
+expect('no list action after used', gasVoucherCanShowMarkUsedAction($already, ROLE_ADMIN), false);
+expect('requester has no list action', gasVoucherCanShowMarkUsedAction($approved, ROLE_REQUESTER), false);
+
 $full = (object) ['unit' => 'FULL TANK', 'quantity' => 0];
 $liters = (object) ['unit' => 'L', 'quantity' => 40];
 expect('full tank requires liters', gasVoucherRequiresActualLiters($full), true);
@@ -53,11 +64,16 @@ expect(
 );
 
 $create = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/view.php');
+$list = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/index.php');
+$mark = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/mark-used.php');
 $verify = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/public/verify-voucher.php');
 $index = file_get_contents(dirname(__DIR__, 2) . '/public_html/index.php');
 $pay = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/update-payment.php');
 
 expect('view has mark as used', str_contains($create, 'Mark as used'), true);
+expect('view header links to mark-used', str_contains($create, 'action=mark-used&id='), true);
+expect('list has mark as used next to print', str_contains($list, 'gasVoucherCanShowMarkUsedAction') && str_contains($list, 'Mark as used'), true);
+expect('mark-used shows a form on GET', str_contains($mark, 'Returned receipt') && !str_contains($mark, 'Nothing was changed.'), true);
 expect('view does not fatal without print helper', str_contains($create, "is_file(INCLUDES_PATH . '/gas_voucher_print.php')"), true);
 expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
 expect('verify uses already used', str_contains($verify, 'Already used'), true);

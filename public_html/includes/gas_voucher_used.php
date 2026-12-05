@@ -22,6 +22,13 @@ function canMarkGasVoucherUsed(?string $role = null): bool
     return in_array($role, [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_ADMIN, ROLE_ALL_FATHER], true);
 }
 
+function gasVoucherCanShowMarkUsedAction(object $voucher, ?string $role = null): bool
+{
+    return canMarkGasVoucherUsed($role)
+        && (($voucher->status ?? '') === 'approved')
+        && !gasVoucherIsUsed($voucher);
+}
+
 function canViewGasVoucherUsedReport(?string $role = null): bool
 {
     $role = $role ?? (function_exists('effectiveUserRole') ? effectiveUserRole() : '');
