@@ -10,7 +10,15 @@ function gasVoucherIsUsed(object $voucher): bool
 
 function canMarkGasVoucherUsed(?string $role = null): bool
 {
-    $role = $role ?? (function_exists('effectiveUserRole') ? effectiveUserRole() : '');
+    if ($role === null) {
+        if (function_exists('isAdmin') && isAdmin()) {
+            return true;
+        }
+        if (function_exists('isAllFather') && isAllFather()) {
+            return true;
+        }
+        $role = function_exists('effectiveUserRole') ? effectiveUserRole() : '';
+    }
     return in_array($role, [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_ADMIN, ROLE_ALL_FATHER], true);
 }
 

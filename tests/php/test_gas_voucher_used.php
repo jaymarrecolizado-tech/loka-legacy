@@ -17,7 +17,7 @@ function expect($label, $got, $want): void
 expect('motorpool can mark used', canMarkGasVoucherUsed(ROLE_MOTORPOOL), true);
 expect('approver can mark used', canMarkGasVoucherUsed(ROLE_APPROVER), true);
 expect('admin can mark used', canMarkGasVoucherUsed(ROLE_ADMIN), true);
-expect('all father can mark used', canMarkGasVoucherUsed(ROLE_ALL_FATHER), true);
+expect('all father / super admin can mark used', canMarkGasVoucherUsed(ROLE_ALL_FATHER), true);
 expect('requester cannot mark used', canMarkGasVoucherUsed(ROLE_REQUESTER), false);
 expect('caf cannot mark used', canMarkGasVoucherUsed(ROLE_CHIEF_ADMIN_FINANCE), false);
 expect('guard cannot mark used', canMarkGasVoucherUsed(ROLE_GUARD), false);

@@ -11,7 +11,7 @@ if (!$voucherId) {
 }
 
 if (!canMarkGasVoucherUsed()) {
-    redirectWith('/?page=gas-vouchers&action=view&id=' . $voucherId, 'danger', 'Only a Motorpool Head, department Approver, or Admin can mark a voucher used.');
+    redirectWith('/?page=gas-vouchers&action=view&id=' . $voucherId, 'danger', 'Only a Motorpool Head, department Approver, Administrator, or All Father can mark a voucher used.');
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -430,10 +430,15 @@ require_once INCLUDES_PATH . '/header.php';
                         <?php else: ?>
                         <div class="text-center">
                             <span class="badge bg-secondary fs-5 px-3 py-1">Not yet used</span>
-                            <p class="small text-muted mt-2 mb-0">After the station fills fuel, return one printed copy and the receipt to Motorpool or a department Approver.</p>
+                            <p class="small text-muted mt-2 mb-0">After the station fills fuel, return one printed copy and the receipt. Motorpool Head, department Approver, Administrator, or All Father can mark it used.</p>
                         </div>
                         <?php endif; ?>
                     </div>
+                    <?php if (!gasVoucherIsUsed($voucher) && canMarkGasVoucherUsed() && $voucher->status !== 'approved'): ?>
+                    <div class="card-footer">
+                        <p class="small text-muted mb-0">This voucher must be fully approved before Administrator, All Father, Motorpool, or an Approver can mark it used.</p>
+                    </div>
+                    <?php endif; ?>
                     <?php if ($voucher->status === 'approved' && !gasVoucherIsUsed($voucher) && canMarkGasVoucherUsed()): ?>
                     <div class="card-footer">
                         <form method="POST" action="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $voucher->id ?>" enctype="multipart/form-data">
