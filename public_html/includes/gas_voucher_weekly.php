@@ -1,6 +1,6 @@
 <?php
 /**
- * Weekly gas voucher utilization report (Sunday–Saturday, Asia/Manila).
+ * Gas voucher utilization report for a date range (default: Sunday–Saturday week, Asia/Manila).
  * Same payload for the screen, CSV/PDF extract, and scheduled email.
  */
 
@@ -46,6 +46,118 @@ function gasVoucherApprovalRate(int $approved, int $rejected): ?float
 function gasVoucherWeeklyPct(?float $value): string
 {
     return $value === null ? '—' : number_format($value, 1) . '%';
+}
+
+function gasVoucherYmd(?string $value): ?string
+{
+    $value = trim((string) $value);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+        return null;
+    }
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('Asia/Manila'));
+    if (!$d || $d->format('Y-m-d') !== $value) {
+        return null;
+    }
+    return $value;
+}
+
+/**
+ * @return array{start:string,end:string,preset:string,is_week:bool}
+ */
+function gasVoucherWeeklyResolveRange(
+    ?string $start = null,
+    ?string $end = null,
+    ?string $preset = null,
+    ?string $weekEnd = null
+): array {
+    $tz = new DateTimeZone('Asia/Manila');
+    $today = (new DateTimeImmutable('now', $tz))->setTime(0, 0, 0);
+    $preset = (string) ($preset ?? '');
+    $start = gasVoucherYmd($start);
+    $end = gasVoucherYmd($end);
+    $weekEnd = gasVoucherYmd($weekEnd);
+
+    if ($preset === 'this_week' || ($preset === '' && $start === null && $end === null && $weekEnd === null)) {
+        $bounds = gasVoucherWeekBounds($today->format('Y-m-d'));
+        return gasVoucherWeeklyClampRange($bounds['start'], $bounds['end'], 'this_week');
+    }
+    if ($preset === 'last_week') {
+        $bounds = gasVoucherWeekBounds($today->modify('-7 days')->format('Y-m-d'));
+        return gasVoucherWeeklyClampRange($bounds['start'], $bounds['end'], 'last_week');
+    }
+    if ($preset === 'mtd') {
+        return gasVoucherWeeklyClampRange($today->format('Y-m-01'), $today->format('Y-m-d'), 'mtd');
+    }
+    if ($preset === 'last30') {
+        return gasVoucherWeeklyClampRange($today->modify('-29 days')->format('Y-m-d'), $today->format('Y-m-d'), 'last30');
+    }
+    if ($preset === 'qtd') {
+        $qStartMonth = (int) (floor(((int) $today->format('n') - 1) / 3) * 3) + 1;
+        $qStart = $today->setDate((int) $today->format('Y'), $qStartMonth, 1)->format('Y-m-d');
+        return gasVoucherWeeklyClampRange($qStart, $today->format('Y-m-d'), 'qtd');
+    }
+    if ($weekEnd !== null && $start === null) {
+        $bounds = gasVoucherWeekBounds($weekEnd);
+        return gasVoucherWeeklyClampRange($bounds['start'], $bounds['end'], 'custom');
+    }
+    if ($start === null) {
+        $bounds = gasVoucherWeekBounds($today->format('Y-m-d'));
+        $start = $bounds['start'];
+    }
+    if ($end === null) {
+        $end = $today->format('Y-m-d');
+    }
+    return gasVoucherWeeklyClampRange($start, $end, $preset === '' ? 'custom' : $preset);
+}
+
+/**
+ * @return array{start:string,end:string,preset:string,is_week:bool}
+ */
+function gasVoucherWeeklyClampRange(string $start, string $end, string $preset): array
+{
+    $tz = new DateTimeZone('Asia/Manila');
+    $startDt = new DateTimeImmutable($start, $tz);
+    $endDt = new DateTimeImmutable($end, $tz);
+    if ($endDt < $startDt) {
+        [$startDt, $endDt] = [$endDt, $startDt];
+    }
+    $today = (new DateTimeImmutable('now', $tz))->setTime(0, 0, 0);
+    $keepWeekEnd = in_array($preset, ['this_week', 'last_week'], true);
+    if (!$keepWeekEnd) {
+        if ($endDt > $today) {
+            $endDt = $today;
+        }
+        if ($startDt > $today) {
+            $startDt = $today;
+        }
+    }
+    $maxEnd = $startDt->modify('+366 days');
+    if ($endDt > $maxEnd) {
+        $endDt = $maxEnd > $today ? $today : $maxEnd;
+    }
+    $start = $startDt->format('Y-m-d');
+    $end = $endDt->format('Y-m-d');
+    return [
+        'start' => $start,
+        'end' => $end,
+        'preset' => $preset,
+        'is_week' => gasVoucherWeeklyIsFullWeek($start, $end),
+    ];
+}
+
+function gasVoucherWeeklyIsFullWeek(string $start, string $end): bool
+{
+    $bounds = gasVoucherWeekBounds($start);
+    return $bounds['start'] === $start && $bounds['end'] === $end;
+}
+
+function gasVoucherWeeklyQuery(array $range): string
+{
+    return http_build_query([
+        'start_date' => $range['start'],
+        'end_date' => $range['end'],
+        'preset' => $range['preset'],
+    ]);
 }
 
 function gasVoucherWeeklyApprovedRows(string $start, string $end): array
@@ -152,6 +264,7 @@ function gasVoucherWeeklyReportData(string $start, string $end): array
         'amount' => $amount,
         'by_station' => gasVoucherWeeklyGroupCounts($used, 'gas_station'),
         'by_fund' => gasVoucherWeeklyGroupCounts($used, 'fund_source'),
+        'is_week' => gasVoucherWeeklyIsFullWeek($start, $end),
     ];
 }
 
@@ -228,50 +341,56 @@ function gasVoucherWeeklyReportHtml(array $data, bool $withLink = true): string
         $fundRows[] = [e((string) $label), (string) (int) $count];
     }
 
-    $html = '<p>Weekly gas voucher utilization for <strong>' . e(gasVoucherWeeklyRangeLabel($start, $end))
-        . '</strong> (Sunday–Saturday, Asia/Manila).</p>'
+    $scope = !empty($data['is_week']) ? 'Sunday–Saturday week, Asia/Manila' : 'Asia/Manila';
+    $html = '<p>Gas voucher utilization for <strong>' . e(gasVoucherWeeklyRangeLabel($start, $end))
+        . '</strong> (' . e($scope) . ').</p>'
         . '<table border="1" cellpadding="6" cellspacing="0" width="100%">'
         . '<tr><th>Submitted</th><th>Approved</th><th>Disapproved</th><th>Used</th><th>Unused backlog</th></tr>'
         . '<tr><td>' . (int) $k->submitted . '</td><td>' . (int) $k->approved . '</td><td>' . (int) $k->rejected
         . '</td><td>' . (int) $k->used . '</td><td>' . (int) $k->unused_backlog . '</td></tr></table>'
         . '<p><strong>Utilization rate:</strong> ' . e(gasVoucherWeeklyPct($k->utilization_rate))
-        . ' of this week\'s approvals already used. '
+        . ' of approvals in this period already used. '
         . '<strong>Approval rate:</strong> ' . e(gasVoucherWeeklyPct($k->approval_rate))
-        . ' of decided vouchers this week. '
+        . ' of decided vouchers in this period. '
         . '<strong>Actual liters:</strong> ' . e(number_format((float) $k->liters, 2))
         . ' · <strong>Actual amount:</strong> ₱' . e(number_format((float) $k->amount, 2))
         . ' · <strong>Avg liters:</strong> ' . ($k->avg_liters === null ? '—' : e(number_format((float) $k->avg_liters, 2)))
         . ' · <strong>Avg amount:</strong> ' . ($k->avg_amount === null ? '—' : '₱' . e(number_format((float) $k->avg_amount, 2)))
         . '</p>'
-        . '<h3>Used this week</h3>'
+        . '<h3>Used in this period</h3>'
         . gasVoucherWeeklyHtmlTable(
             ['Date used', 'Voucher', 'Receipt no.', 'Plate / driver', 'Station', 'Liters', 'Amount', 'Verified by'],
             $usedRows,
-            'No used vouchers this week.',
+            'No used vouchers in this period.',
             8
         )
-        . '<h3>Approved this week</h3>'
+        . '<h3>Approved in this period</h3>'
         . gasVoucherWeeklyHtmlTable(
             ['Approved', 'Voucher', 'Plate / driver', 'Station', 'Use'],
             $approvedRows,
-            'No vouchers approved this week.',
+            'No vouchers approved in this period.',
             5
         )
-        . '<h3>Disapproved this week</h3>'
+        . '<h3>Disapproved in this period</h3>'
         . gasVoucherWeeklyHtmlTable(
             ['Disapproved', 'Voucher', 'Plate / driver', 'By', 'Reason'],
             $rejectedRows,
-            'No vouchers disapproved this week.',
+            'No vouchers disapproved in this period.',
             5
         )
         . '<h3>Used vouchers by station</h3>'
-        . gasVoucherWeeklyHtmlTable(['Station', 'Count'], $breakRows, 'No used vouchers this week.', 2)
+        . gasVoucherWeeklyHtmlTable(['Station', 'Count'], $breakRows, 'No used vouchers in this period.', 2)
         . '<h3>Used vouchers by fund source</h3>'
-        . gasVoucherWeeklyHtmlTable(['Fund source', 'Count'], $fundRows, 'No used vouchers this week.', 2);
+        . gasVoucherWeeklyHtmlTable(['Fund source', 'Count'], $fundRows, 'No used vouchers in this period.', 2);
 
     if ($withLink) {
-        $link = rtrim((string) APP_URL, '/') . '/?page=gas-vouchers&action=used-report&week_end=' . urlencode($end);
-        $html .= '<p><a href="' . e($link) . '">Open this weekly report</a></p>';
+        $link = rtrim((string) APP_URL, '/') . '/?page=gas-vouchers&action=used-report&'
+            . gasVoucherWeeklyQuery([
+                'start' => $start,
+                'end' => $end,
+                'preset' => 'custom',
+            ]);
+        $html .= '<p><a href="' . e($link) . '">Open this report</a></p>';
     }
     return $html;
 }

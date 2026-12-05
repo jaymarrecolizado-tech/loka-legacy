@@ -10,14 +10,19 @@ if (!canViewGasVoucherUsedReport()) {
     redirectWith('/?page=dashboard', 'danger', 'Access denied.');
 }
 
-$weekParam = getSafe('week_end', '', 20);
-$bounds = gasVoucherWeekBounds($weekParam !== '' ? $weekParam : null);
-$data = gasVoucherWeeklyReportData($bounds['start'], $bounds['end']);
+$range = gasVoucherWeeklyResolveRange(
+    getSafe('start_date', '', 20),
+    getSafe('end_date', '', 20),
+    getSafe('preset', '', 20),
+    getSafe('week_end', '', 20)
+);
+$data = gasVoucherWeeklyReportData($range['start'], $range['end']);
 
 auditLog('data_export', 'gas_voucher_weekly', null, null, [
     'format' => 'pdf',
-    'week_start' => $bounds['start'],
-    'week_end' => $bounds['end'],
+    'week_start' => $range['start'],
+    'week_end' => $range['end'],
+    'preset' => $range['preset'],
 ]);
 
 $title = 'Weekly gas voucher report';
@@ -29,8 +34,9 @@ $pdf->SetHeaderData(
     '',
     0,
     'DICT - Weekly Gas Voucher Report',
-    gasVoucherWeeklyRangeLabel($bounds['start'], $bounds['end'])
-        . ' | Sunday–Saturday, Asia/Manila | Generated: ' . date('Y-m-d H:i')
+    gasVoucherWeeklyRangeLabel($range['start'], $range['end'])
+        . ' | ' . ($range['is_week'] ? 'Sunday–Saturday week, ' : '')
+        . 'Asia/Manila | Generated: ' . date('Y-m-d H:i')
 );
 $pdf->setHeaderFont([PDF_FONT_NAME_MAIN, '', 10]);
 $pdf->setFooterFont([PDF_FONT_NAME_DATA, '', 8]);
@@ -39,5 +45,5 @@ $pdf->SetAutoPageBreak(true, 14);
 $pdf->AddPage();
 $pdf->SetFont('helvetica', '', 9);
 $pdf->writeHTML(gasVoucherWeeklyReportHtml($data, false), true, false, true, false, '');
-$pdf->Output('gas-voucher-weekly-' . $bounds['start'] . '_to_' . $bounds['end'] . '.pdf', 'D');
+$pdf->Output('gas-voucher-weekly-' . $range['start'] . '_to_' . $range['end'] . '.pdf', 'D');
 exit;
