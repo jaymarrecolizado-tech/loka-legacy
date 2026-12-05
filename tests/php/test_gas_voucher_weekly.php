@@ -73,6 +73,7 @@ $list = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers
 expectWeekly('page exports csv', str_contains($page, 'export-weekly-csv'), true);
 expectWeekly('page exports pdf', str_contains($page, 'export-weekly-pdf'), true);
 expectWeekly('page saves schedule', str_contains($page, 'save_schedule') && str_contains($page, 'send_weekday'), true);
+expectWeekly('index guards deny_sensitive_http', str_contains($index, 'is_file($denySensitiveHttp)'), true);
 expectWeekly('index routes csv', str_contains($index, "action === 'export-weekly-csv'"), true);
 expectWeekly('index routes pdf', str_contains($index, "action === 'export-weekly-pdf'"), true);
 expectWeekly('cron uses preferred weekday', str_contains($cron, 'not_send_day') && str_contains($cron, 'gasVoucherWeeklySendWeekday'), true);
