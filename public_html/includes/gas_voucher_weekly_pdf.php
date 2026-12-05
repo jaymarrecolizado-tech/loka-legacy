@@ -44,7 +44,7 @@ class LokaWeeklyReportPdf extends TCPDF
         $this->Cell($inner, 6, 'Department of Information and Communications Technology', 0, 2, 'C');
         $this->SetFont('times', '', 9);
         $this->Cell($inner, 4.5, 'Regional Office 02, 02 Bagay Road, San Gabriel, Tuguegarao City, Cagayan 3500', 0, 2, 'C');
-        $ruleY = 28.4;
+        $ruleY = 30.6;
         $this->SetDrawColor(0, 51, 141);
         $this->SetLineWidth(0.55);
         $this->Line(10, $ruleY, $pageW - 10, $ruleY);
@@ -109,7 +109,7 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->setHeaderData('', 0, '', '', [0, 0, 0], [255, 255, 255]);
     $pdf->setHeaderMargin(3);
     $pdf->setFooterMargin(10);
-    $pdf->SetMargins(12, 34, 12);
+    $pdf->SetMargins(12, 36, 12);
     $pdf->SetAutoPageBreak(true, 16);
     $pdf->setCellHeightRatio(1.25);
     $pdf->AddPage();
