@@ -180,7 +180,7 @@ $srcPdf = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_vou
 expectWeekly('pdf letterhead uses official dict seal', str_contains($srcPdf, "LogoFile('dict')"), true);
 expectWeekly('pdf letterhead uses bagong pilipinas logo', str_contains($srcPdf, 'bp_logo'), true);
 expectWeekly('pdf letterhead uses times agency text', str_contains($srcPdf, "SetFont('times', 'B', 13)"), true);
-expectWeekly('pdf letterhead has full-width navy bar', str_contains($srcPdf, 'Rect(0, $ruleY + 3.4, $pageW, 3.6, \'F\')'), true);
+expectWeekly('pdf letterhead has no extra bar under the rule', !str_contains($srcPdf, 'Rect(0, $ruleY'), true);
 expectWeekly('pdf purpose is left aligned', str_contains($srcPdf, "'L'") && !str_contains($srcPdf, "'J'"), true);
 $srcCharts = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf_charts.php');
 expectWeekly('pdf figure has support table', str_contains($srcCharts, 'function gasVoucherWeeklyPdfSupportTable'), true);

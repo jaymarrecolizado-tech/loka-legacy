@@ -50,8 +50,6 @@ class LokaWeeklyReportPdf extends TCPDF
         $this->Line(8, $ruleY, $pageW - 8, $ruleY);
         $this->SetLineWidth(0.22);
         $this->Line(8, $ruleY + 1.35, $pageW - 8, $ruleY + 1.35);
-        $this->SetFillColor(0, 82, 180);
-        $this->Rect(0, $ruleY + 3.4, $pageW, 3.6, 'F');
         $this->SetDrawColor(0, 0, 0);
         $this->SetFillColor(255, 255, 255);
         $this->SetLineWidth(0.2);
@@ -111,7 +109,7 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->SetTitle('Weekly Gas Voucher Utilization Report');
     $pdf->setHeaderMargin(3);
     $pdf->setFooterMargin(10);
-    $pdf->SetMargins(12, 40, 12);
+    $pdf->SetMargins(12, 34, 12);
     $pdf->SetAutoPageBreak(true, 16);
     $pdf->setCellHeightRatio(1.25);
     $pdf->AddPage();
