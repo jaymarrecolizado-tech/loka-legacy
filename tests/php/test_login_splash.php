@@ -15,9 +15,9 @@ $login = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/auth/login.
 $splash = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/auth/splash.php');
 
 expectSplash('login shows splash before sso', str_contains($login, 'splash.php') && str_contains($login, 'skip_splash'), true);
-expectSplash('splash has a vehicle not a continue button', str_contains($splash, 'class="van"') && !str_contains(strtolower($splash), '<button'), true);
-expectSplash('vehicle is the control', str_contains($splash, 'id="van"') && str_contains($splash, 'Continue to sign in'), true);
-expectSplash('splash auto-continues', str_contains($splash, 'setTimeout(go') && str_contains($splash, 'lokaSplashNext'), true);
+expectSplash('splash has a vehicle not a continue button', str_contains($splash, 'id="van"') && !str_contains(strtolower($splash), '<button'), true);
+expectSplash('vehicle drives in with transform', str_contains($splash, 'rollIn') && str_contains($splash, 'translateX(-110%)'), true);
+expectSplash('splash auto-continues after animation', str_contains($splash, 'animationend') && str_contains($splash, 'lokaSplashNext'), true);
 
 if ($failed > 0) {
     fwrite(STDERR, "{$failed} failed\n");
