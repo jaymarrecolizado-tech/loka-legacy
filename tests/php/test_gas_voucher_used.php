@@ -58,6 +58,7 @@ $index = file_get_contents(dirname(__DIR__, 2) . '/public_html/index.php');
 $pay = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/update-payment.php');
 
 expect('view has mark as used', str_contains($create, 'Mark as used'), true);
+expect('view does not fatal without print helper', str_contains($create, "is_file(INCLUDES_PATH . '/gas_voucher_print.php')"), true);
 expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
 expect('verify uses already used', str_contains($verify, 'Already used'), true);
 expect('index routes mark-used', str_contains($index, "action === 'mark-used'"), true);
