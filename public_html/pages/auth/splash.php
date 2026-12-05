@@ -112,8 +112,8 @@ $bp = ASSETS_PATH . '/img/bp_logo.png';
         go();
         return;
       }
-      enter.style.visibility = 'hidden';
       const r = enter.getBoundingClientRect();
+      enter.style.visibility = 'hidden';
       wipe.style.display = 'block';
       wipe.style.left = r.left + 'px';
       wipe.style.top = r.top + 'px';
