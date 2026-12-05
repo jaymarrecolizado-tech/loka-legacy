@@ -273,6 +273,25 @@ function gasVoucherWeeklyRangeLabel(string $start, string $end): string
     return date('M j, Y', strtotime($start)) . ' through ' . date('M j, Y', strtotime($end));
 }
 
+function gasVoucherWeeklyShortRange(string $start, string $end): string
+{
+    $s = strtotime($start);
+    $e = strtotime($end);
+    if (date('Y-m', $s) === date('Y-m', $e)) {
+        return date('M j', $s) . '–' . date('j', $e);
+    }
+    if (date('Y', $s) === date('Y', $e)) {
+        return date('M j', $s) . ' – ' . date('M j', $e);
+    }
+    return date('M j, Y', $s) . ' – ' . date('M j, Y', $e);
+}
+
+function gasVoucherWeeklyTab(?string $tab): string
+{
+    $tab = (string) $tab;
+    return in_array($tab, ['used', 'approved', 'rejected'], true) ? $tab : 'used';
+}
+
 function gasVoucherWeeklyHtmlTable(array $headers, array $bodyRows, string $empty, int $cols): string
 {
     $head = '<tr>';

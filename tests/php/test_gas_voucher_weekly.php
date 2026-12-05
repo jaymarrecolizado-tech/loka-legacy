@@ -105,6 +105,10 @@ expectWeekly('future custom end capped to today', $capped['end'], $today);
 
 expectWeekly('ymd valid', gasVoucherYmd('2026-12-05'), '2026-12-05');
 expectWeekly('ymd invalid', gasVoucherYmd('2026-13-40'), null);
+expectWeekly('short same month', gasVoucherWeeklyShortRange('2026-12-01', '2026-12-05'), 'Dec 1–5');
+expectWeekly('short cross month', gasVoucherWeeklyShortRange('2026-11-29', '2026-12-05'), 'Nov 29 – Dec 5');
+expectWeekly('tab default used', gasVoucherWeeklyTab('nope'), 'used');
+expectWeekly('tab approved', gasVoucherWeeklyTab('approved'), 'approved');
 expectWeekly('full week nov 29', gasVoucherWeeklyIsFullWeek('2026-11-29', '2026-12-05'), true);
 expectWeekly('not full week mtd', gasVoucherWeeklyIsFullWeek('2026-12-01', '2026-12-05'), false);
 
@@ -113,6 +117,7 @@ expectWeekly('query has start_date', str_contains($qs, 'start_date=2026-11-29'),
 expectWeekly('query has end_date', str_contains($qs, 'end_date=2026-12-05'), true);
 
 $page = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/used-report.php');
+$tablePartial = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/partials/used-report-table.php');
 $index = file_get_contents(dirname(__DIR__, 2) . '/public_html/index.php');
 $cron = file_get_contents(dirname(__DIR__, 2) . '/public_html/cron/process_gas_voucher_weekly.php');
 $list = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/index.php');
@@ -124,6 +129,9 @@ expectWeekly('page exports pdf', str_contains($page, 'export-weekly-pdf'), true)
 expectWeekly('page has start date filter', str_contains($page, 'name="start_date"'), true);
 expectWeekly('page has end date filter', str_contains($page, 'name="end_date"'), true);
 expectWeekly('page has period presets', str_contains($page, 'last30') && str_contains($page, 'this_week'), true);
+expectWeekly('page paginates list', str_contains($page, 'listPaginationFooter'), true);
+expectWeekly('page has tab nav', str_contains($page, 'nav-tabs') && str_contains($page, 'voucher-rows'), true);
+expectWeekly('table links voucher view', str_contains($tablePartial, 'action=view'), true);
 expectWeekly('page saves schedule', str_contains($page, 'save_schedule') && str_contains($page, 'send_weekday'), true);
 expectWeekly('index guards deny_sensitive_http', str_contains($index, 'is_file($denySensitiveHttp)'), true);
 expectWeekly('index routes csv', str_contains($index, "action === 'export-weekly-csv'"), true);
