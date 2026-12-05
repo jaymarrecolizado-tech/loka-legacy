@@ -11,6 +11,7 @@ $pageTitle = 'Gas Vouchers';
 
 // Determine what the user can see
 $statusFilter = getSafe('status', '', 20);
+$markUsedList = $statusFilter === 'to_mark_used';
 $searchFilter = listSearchQuery();
 $dateFrom     = getSafe('date_from', '', 20);
 $dateTo       = getSafe('date_to', '', 20);
@@ -24,7 +25,9 @@ if (!isAdmin() && !isMotorpool() && !isApprover() && !isChiefAdminFinance() && !
     $params[] = userId();
 }
 
-if ($statusFilter) {
+if ($markUsedList) {
+    $whereClause .= " AND gv.status = 'approved' AND gv.utilized_at IS NULL";
+} elseif ($statusFilter) {
     $whereClause .= ' AND gv.status = ?';
     $params[] = $statusFilter;
 }
@@ -96,6 +99,12 @@ foreach ($statusCounts as $s) {
     $counts[$s->status] = $s->cnt;
 }
 
+$toMarkRow = db()->fetch(
+    "SELECT COUNT(*) AS cnt FROM gas_vouchers
+     WHERE deleted_at IS NULL AND status = 'approved' AND utilized_at IS NULL"
+);
+$toMarkCount = (int) ($toMarkRow->cnt ?? 0);
+
 // Pending review (for OIC Motorpool / Motorpool Head)
 $pendingReviewCount = 0;
 if (isMotorpool() || isApprover() || isAdmin() || isChiefAdminFinance()) {
@@ -145,22 +154,33 @@ require_once INCLUDES_PATH . '/header.php';
 
     <!-- Summary Cards -->
     <div class="row g-4 mb-4">
-        <?php $gvStats = [
-            ['Pending Review', $counts['pending_review'] ?? 0, 'text-warning'],
-            ['Pending Budget', $counts['pending_budget'] ?? 0, 'text-primary'],
-            ['Pending Approval', $counts['pending_approval'] ?? 0, 'text-info'],
-            ['For Revision', $counts['revision'] ?? 0, 'text-warning'],
-            ['Approved', $counts['approved'] ?? 0, 'text-success'],
-            ['Total Vouchers', array_sum($counts), 'text-secondary'],
-        ]; ?>
-        <?php foreach ($gvStats as [$gvLabel, $gvVal, $gvColor]): ?>
+        <?php
+        $gvStats = [];
+        if (canMarkGasVoucherUsed()) {
+            $gvStats[] = ['To mark used', $toMarkCount, 'success', 'to_mark_used'];
+        }
+        $gvStats = array_merge($gvStats, [
+            ['Pending Review', $counts['pending_review'] ?? 0, 'warning', 'pending_review'],
+            ['Pending Budget', $counts['pending_budget'] ?? 0, 'primary', 'pending_budget'],
+            ['Pending Approval', $counts['pending_approval'] ?? 0, 'info', 'pending_approval'],
+            ['For Revision', $counts['revision'] ?? 0, 'warning', 'revision'],
+            ['Approved', $counts['approved'] ?? 0, 'success', 'approved'],
+            ['Total Vouchers', array_sum($counts), 'secondary', ''],
+        ]);
+        ?>
+        <?php foreach ($gvStats as [$gvLabel, $gvVal, $gvTone, $gvStatus]): ?>
+        <?php
+            $gvHref = APP_URL . '/?page=gas-vouchers' . ($gvStatus !== '' ? '&status=' . urlencode($gvStatus) : '') . '#gas-voucher-list';
+            $gvActive = ($gvStatus === '' && $statusFilter === '') || ($gvStatus !== '' && $statusFilter === $gvStatus);
+        ?>
         <div class="col-6 col-xl">
-            <div class="card stat-card h-100">
+            <a href="<?= e($gvHref) ?>" class="card stat-card h-100 stat-card-link<?= $gvActive ? ' border border-2 border-' . e($gvTone) : '' ?>">
                 <div class="card-body">
-                    <div class="stat-value text-<?= $gvColor ?>"><?= $gvVal ?></div>
-                    <div class="stat-label"><?= $gvLabel ?></div>
+                    <div class="stat-value text-<?= e($gvTone) ?>"><?= (int) $gvVal ?></div>
+                    <div class="stat-label"><?= e($gvLabel) ?></div>
+                    <div class="stat-hint"><i class="bi bi-funnel me-1"></i>Show in table</div>
                 </div>
-            </div>
+            </a>
         </div>
         <?php endforeach; ?>
     </div>
@@ -175,6 +195,9 @@ require_once INCLUDES_PATH . '/header.php';
                     <label class="form-label small fw-semibold text-muted text-uppercase">Status</label>
                     <select name="status" class="form-select form-select-sm">
                         <option value="">All</option>
+                        <?php if (canMarkGasVoucherUsed()): ?>
+                        <option value="to_mark_used" <?= $markUsedList ? 'selected' : '' ?>>To mark used</option>
+                        <?php endif; ?>
                         <option value="draft" <?= $statusFilter === 'draft' ? 'selected' : '' ?>>Draft</option>
                         <option value="pending_review" <?= $statusFilter === 'pending_review' ? 'selected' : '' ?>>Pending Review</option>
                         <option value="pending_budget" <?= $statusFilter === 'pending_budget' ? 'selected' : '' ?>>Pending Budget</option>
@@ -214,15 +237,21 @@ require_once INCLUDES_PATH . '/header.php';
     </div>
 
     <!-- Vouchers Table -->
-    <div class="card">
+    <div class="card" id="gas-voucher-list">
         <?php if (empty($vouchers)): ?>
             <div class="text-center text-muted py-5 empty-state">
                 <i class="bi bi-fuel-pump fs-1 text-muted"></i>
+                <?php if ($markUsedList): ?>
+                <h3 class="mt-3 fs-5 fw-semibold">No vouchers waiting to be marked used</h3>
+                <p class="small text-muted">Approved vouchers with a returned receipt will show here.</p>
+                <a href="<?= APP_URL ?>/?page=gas-vouchers" class="btn btn-secondary mt-2">Show all</a>
+                <?php else: ?>
                 <h3 class="mt-3 fs-5 fw-semibold">No gas vouchers found</h3>
                 <p class="small text-muted">Create your first gas voucher request to get started.</p>
                 <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary mt-2">
                     <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
                 </a>
+                <?php endif; ?>
             </div>
         <?php else: ?>
             <div class="table-responsive">

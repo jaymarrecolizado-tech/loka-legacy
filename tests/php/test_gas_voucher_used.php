@@ -73,6 +73,9 @@ $pay = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/
 expect('view has mark as used', str_contains($create, 'Mark as used'), true);
 expect('view header links to mark-used', str_contains($create, 'action=mark-used&id='), true);
 expect('list has mark as used next to print', str_contains($list, 'gasVoucherCanShowMarkUsedAction') && str_contains($list, 'Mark as used'), true);
+expect('list has to-mark-used card', str_contains($list, 'To mark used') && str_contains($list, 'to_mark_used'), true);
+expect('list cards link into the table', str_contains($list, 'stat-card-link') && str_contains($list, '#gas-voucher-list'), true);
+expect('list filters approved unused', str_contains($list, "gv.status = 'approved' AND gv.utilized_at IS NULL"), true);
 expect('mark-used shows a form on GET', str_contains($mark, 'Returned receipt') && !str_contains($mark, 'Nothing was changed.'), true);
 expect('view does not fatal without print helper', str_contains($create, "is_file(INCLUDES_PATH . '/gas_voucher_print.php')"), true);
 expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
