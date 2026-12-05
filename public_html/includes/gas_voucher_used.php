@@ -135,7 +135,80 @@ function gasVoucherUsedSettings(): object
     if ($row) {
         return $row;
     }
-    return (object) ['id' => 1, 'auto_saturday' => 1, 'send_weekday' => 6, 'send_time' => '08:00'];
+    return (object) [
+        'id' => 1,
+        'auto_saturday' => 1,
+        'send_weekday' => 6,
+        'send_time' => '08:00',
+        'recipient_user_ids' => null,
+    ];
+}
+
+function canManageGasVoucherWeeklyRecipients(): bool
+{
+    return (function_exists('isAdmin') && isAdmin())
+        || (function_exists('isAllFather') && isAllFather());
+}
+
+/**
+ * @return list<int>|null null = use default roles
+ */
+function gasVoucherWeeklyParseRecipientIds($raw): ?array
+{
+    if ($raw === null) {
+        return null;
+    }
+    if (is_array($raw)) {
+        $decoded = $raw;
+    } else {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return null;
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+    }
+    $ids = [];
+    foreach ($decoded as $id) {
+        $n = (int) $id;
+        if ($n > 0) {
+            $ids[$n] = $n;
+        }
+    }
+    return array_values($ids);
+}
+
+function gasVoucherWeeklyEncodeRecipientIds(array $ids): string
+{
+    return json_encode(gasVoucherWeeklyParseRecipientIds($ids) ?? [], JSON_THROW_ON_ERROR);
+}
+
+function gasVoucherWeeklyCandidateUsers(): array
+{
+    return db()->fetchAll(
+        "SELECT id, name, email, role FROM users
+         WHERE status = 'active' AND deleted_at IS NULL
+           AND email IS NOT NULL AND TRIM(email) <> ''
+         ORDER BY name ASC"
+    );
+}
+
+function gasVoucherWeeklyUsersByIds(array $ids): array
+{
+    $ids = gasVoucherWeeklyParseRecipientIds($ids) ?? [];
+    if ($ids === []) {
+        return [];
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    return db()->fetchAll(
+        "SELECT id, name, email, role FROM users
+         WHERE id IN ({$ph}) AND status = 'active' AND deleted_at IS NULL
+           AND email IS NOT NULL AND TRIM(email) <> ''
+         ORDER BY name ASC",
+        $ids
+    );
 }
 
 function gasVoucherUsedReportRows(string $start, string $end): array
@@ -165,6 +238,11 @@ function gasVoucherReceiptOcrScripts(): string
 
 function gasVoucherWeeklyRecipientUsers(): array
 {
+    $settings = gasVoucherUsedSettings();
+    $custom = gasVoucherWeeklyParseRecipientIds($settings->recipient_user_ids ?? null);
+    if ($custom !== null) {
+        return gasVoucherWeeklyUsersByIds($custom);
+    }
     $roles = gasVoucherWeeklyEmailRoles();
     $ph = implode(',', array_fill(0, count($roles), '?'));
     return db()->fetchAll(

@@ -122,6 +122,13 @@ expectWeekly('week_end is week', $fromWeekEnd['is_week'], true);
 $capped = gasVoucherWeeklyResolveRange('2026-11-01', '2099-01-01', 'custom', null);
 expectWeekly('future custom end capped to today', $capped['end'], $today);
 
+expectWeekly('null recipients means default roles', gasVoucherWeeklyParseRecipientIds(null), null);
+expectWeekly('blank recipients means default roles', gasVoucherWeeklyParseRecipientIds(''), null);
+expectWeekly('empty json is custom nobody', gasVoucherWeeklyParseRecipientIds('[]'), []);
+expectWeekly('parses unique positive ids', gasVoucherWeeklyParseRecipientIds('[1,2,2,"x",0,-3]'), [1, 2]);
+expectWeekly('parses posted array', gasVoucherWeeklyParseRecipientIds(['4', 4, '9']), [4, 9]);
+expectWeekly('encodes ids as json', gasVoucherWeeklyEncodeRecipientIds([3, 1, 1]), '[3,1]');
+
 expectWeekly('ymd valid', gasVoucherYmd('2026-12-05'), '2026-12-05');
 expectWeekly('ymd invalid', gasVoucherYmd('2026-13-40'), null);
 expectWeekly('short same month', gasVoucherWeeklyShortRange('2026-12-01', '2026-12-05'), 'Dec 1–5');
@@ -136,6 +143,7 @@ expectWeekly('query has start_date', str_contains($qs, 'start_date=2026-11-29'),
 expectWeekly('query has end_date', str_contains($qs, 'end_date=2026-12-05'), true);
 
 $page = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/used-report.php');
+$emailPartial = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/partials/weekly-email-settings.php');
 $tablePartial = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/partials/used-report-table.php');
 $index = file_get_contents(dirname(__DIR__, 2) . '/public_html/index.php');
 $cron = file_get_contents(dirname(__DIR__, 2) . '/public_html/cron/process_gas_voucher_weekly.php');
@@ -151,8 +159,13 @@ expectWeekly('page has period presets', str_contains($page, 'last30') && str_con
 expectWeekly('page paginates list', str_contains($page, 'listPaginationFooter'), true);
 expectWeekly('page has tab nav', str_contains($page, 'nav-tabs') && str_contains($page, 'voucher-rows'), true);
 expectWeekly('table links voucher view', str_contains($tablePartial, 'action=view'), true);
-expectWeekly('page saves schedule', str_contains($page, 'save_schedule') && str_contains($page, 'send_weekday'), true);
-expectWeekly('page has send time', str_contains($page, 'name="send_time"'), true);
+expectWeekly('page saves schedule', str_contains($page, 'save_schedule') && str_contains($page, 'gasVoucherWeeklySaveSettings'), true);
+expectWeekly('page has send time', str_contains($emailPartial, 'name="send_time"'), true);
+expectWeekly('page includes email settings partial', str_contains($page, 'weekly-email-settings.php'), true);
+expectWeekly('admin can pick recipients', str_contains($emailPartial, 'recipient_ids[]') && str_contains($emailPartial, 'recipients_posted'), true);
+expectWeekly('picker is all father only', str_contains($emailPartial, 'canManageRecipients') && str_contains($page, 'canManageGasVoucherWeeklyRecipients'), true);
+expectWeekly('cron uses recipient helper', str_contains($cron, 'gasVoucherWeeklyRecipientUsers'), true);
+expectWeekly('save helper writes recipient ids', str_contains(file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly.php'), 'recipient_user_ids'), true);
 expectWeekly('index guards deny_sensitive_http', str_contains($index, 'is_file($denySensitiveHttp)'), true);
 expectWeekly('index routes csv', str_contains($index, "action === 'export-weekly-csv'"), true);
 expectWeekly('index routes pdf', str_contains($index, "action === 'export-weekly-pdf'"), true);

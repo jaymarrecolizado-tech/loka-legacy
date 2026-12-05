@@ -76,6 +76,9 @@ expect(
     gasVoucherWeeklyEmailRoles(),
     [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_CHIEF_ADMIN_FINANCE, ROLE_OIC_CHIEF_ADMIN_FINANCE]
 );
+$usedSrc = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_used.php');
+expect('custom weekly recipients override roles', str_contains($usedSrc, 'gasVoucherWeeklyParseRecipientIds') && str_contains($usedSrc, 'gasVoucherWeeklyUsersByIds'), true);
+expect('all father can manage weekly recipients', str_contains($usedSrc, 'function canManageGasVoucherWeeklyRecipients'), true);
 
 $create = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/view.php');
 $list = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/index.php');

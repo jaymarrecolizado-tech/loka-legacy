@@ -28,6 +28,7 @@ $autoOn = (int) ($settings->auto_saturday ?? 1) === 1;
 $sendDay = gasVoucherWeeklySendWeekday($settings);
 $sendTime = gasVoucherWeeklySendTime($settings);
 $canToggle = canMarkGasVoucherUsed();
+$canManageRecipients = canManageGasVoucherWeeklyRecipients();
 $rangeQs = gasVoucherWeeklyQuery($range);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -37,43 +38,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nextAuto = post('auto_weekly') === '1' ? 1 : 0;
         $weekday = gasVoucherClampWeekday(post('send_weekday', '6'));
         $clock = gasVoucherClampSendTime(post('send_time', '08:00'));
-        try {
-            db()->query(
-                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, send_time, updated_by, updated_at)
-                 VALUES (1, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
-                   send_weekday = VALUES(send_weekday),
-                   send_time = VALUES(send_time),
-                   updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-                [$nextAuto, $weekday, $clock . ':00', userId(), date(DATETIME_FORMAT)]
-            );
-        } catch (Throwable $e) {
-            try {
-                db()->query(
-                    'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, updated_by, updated_at)
-                     VALUES (1, ?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
-                       send_weekday = VALUES(send_weekday),
-                       updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-                    [$nextAuto, $weekday, userId(), date(DATETIME_FORMAT)]
-                );
-            } catch (Throwable $e2) {
-                db()->query(
-                    'INSERT INTO gas_voucher_used_settings (id, auto_saturday, updated_by, updated_at)
-                     VALUES (1, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
-                       updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-                    [$nextAuto, userId(), date(DATETIME_FORMAT)]
-                );
-            }
+        $recipientJson = null;
+        $recipientCount = null;
+        if ($canManageRecipients && post('recipients_posted') === '1') {
+            $picked = gasVoucherWeeklyParseRecipientIds(post('recipient_ids', []) ?: []) ?? [];
+            $recipientJson = gasVoucherWeeklyEncodeRecipientIds($picked);
+            $recipientCount = count($picked);
+        }
+        gasVoucherWeeklySaveSettings($nextAuto, $weekday, $clock, $recipientJson, (int) userId());
+        $msg = $nextAuto
+            ? 'Auto-email is on for every ' . gasVoucherWeekdayNames()[$weekday]
+                . ' at ' . gasVoucherWeeklySendTimeLabel($clock) . ' (Asia/Manila).'
+            : 'Auto-email is off. You can still extract or send this period manually.';
+        if ($recipientCount !== null) {
+            $msg .= $recipientCount > 0
+                ? ' Sending to ' . $recipientCount . ' recipient' . ($recipientCount === 1 ? '' : 's') . '.'
+                : ' No recipients selected — weekly email will not go out.';
         }
         redirectWith(
             '/?page=gas-vouchers&action=used-report&' . $rangeQs . '&tab=' . urlencode($tab),
             'success',
-            $nextAuto
-                ? 'Auto-email is on for every ' . gasVoucherWeekdayNames()[$weekday]
-                    . ' at ' . gasVoucherWeeklySendTimeLabel($clock) . ' (Asia/Manila).'
-                : 'Auto-email is off. You can still extract or send this period manually.'
+            $msg
         );
     }
     if ($do === 'send_now') {
@@ -86,6 +71,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
     }
 }
+
+$recipientUsers = gasVoucherWeeklyRecipientUsers();
+$customRecipientIds = gasVoucherWeeklyParseRecipientIds($settings->recipient_user_ids ?? null);
+$selectedRecipientIds = $customRecipientIds ?? array_map(static fn ($u) => (int) $u->id, $recipientUsers);
+$candidateUsers = $canManageRecipients ? gasVoucherWeeklyCandidateUsers() : [];
+$selectedRecipientLookup = array_fill_keys($selectedRecipientIds, true);
 
 $tabRows = match ($tab) {
     'approved' => $data['approved'],
@@ -250,40 +241,7 @@ require_once INCLUDES_PATH . '/header.php';
         <?php endforeach; ?>
     </div>
 
-    <div class="card mb-4">
-        <div class="card-body py-3">
-            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-end">
-                <div>
-                    <div class="fw-semibold">Email schedule</div>
-                    <div class="small text-muted">Auto-email is <?= $autoOn ? 'on' : 'off' ?> every <?= e(gasVoucherWeekdayNames()[$sendDay]) ?> at <?= e(gasVoucherWeeklySendTimeLabel($sendTime)) ?> (Asia/Manila) for the current week. Unused backlog: <?= (int) $kpis->unused_backlog ?>.</div>
-                    <div class="small text-muted">The existing LOKA cron queues it on the next run at or after this time. It is not sent twice for the same week.</div>
-                </div>
-                <?php if ($canToggle): ?>
-                <form method="POST" class="d-flex flex-wrap gap-2 align-items-end">
-                    <?= csrfField() ?>
-                    <input type="hidden" name="do" value="save_schedule">
-                    <div>
-                        <label class="form-label small mb-1">Send day</label>
-                        <select name="send_weekday" class="form-select form-select-sm">
-                            <?php foreach (gasVoucherWeekdayNames() as $i => $name): ?>
-                            <option value="<?= (int) $i ?>" <?= $sendDay === (int) $i ? 'selected' : '' ?>><?= e($name) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label small mb-1">Send time</label>
-                        <input type="time" name="send_time" class="form-control form-control-sm" value="<?= e($sendTime) ?>" required>
-                    </div>
-                    <div class="form-check mb-1">
-                        <input class="form-check-input" type="checkbox" name="auto_weekly" value="1" id="autoWeekly" <?= $autoOn ? 'checked' : '' ?>>
-                        <label class="form-check-label small" for="autoWeekly">Auto-email</label>
-                    </div>
-                    <button class="btn btn-outline-secondary btn-sm" type="submit">Save</button>
-                </form>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
+    <?php require PAGES_PATH . '/gas-vouchers/partials/weekly-email-settings.php'; ?>
 
     <div class="card mb-4" id="voucher-rows">
         <div class="card-header bg-white">

@@ -448,3 +448,63 @@ function gasVoucherWeeklyReportHtml(array $data, bool $withLink = true): string
     }
     return $html;
 }
+
+function gasVoucherWeeklySaveSettings(
+    int $autoOn,
+    int $weekday,
+    string $clock,
+    ?string $recipientJson,
+    int $userId
+): void {
+    $now = date(DATETIME_FORMAT);
+    $time = gasVoucherClampSendTime($clock) . ':00';
+    if ($recipientJson !== null) {
+        try {
+            db()->query(
+                'INSERT INTO gas_voucher_used_settings
+                    (id, auto_saturday, send_weekday, send_time, recipient_user_ids, updated_by, updated_at)
+                 VALUES (1, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+                   send_weekday = VALUES(send_weekday),
+                   send_time = VALUES(send_time),
+                   recipient_user_ids = VALUES(recipient_user_ids),
+                   updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                [$autoOn, $weekday, $time, $recipientJson, $userId, $now]
+            );
+            return;
+        } catch (Throwable $e) {
+            // Column missing until migration 071 runs.
+        }
+    }
+    try {
+        db()->query(
+            'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, send_time, updated_by, updated_at)
+             VALUES (1, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+               send_weekday = VALUES(send_weekday),
+               send_time = VALUES(send_time),
+               updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+            [$autoOn, $weekday, $time, $userId, $now]
+        );
+        return;
+    } catch (Throwable $e) {
+        try {
+            db()->query(
+                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, updated_by, updated_at)
+                 VALUES (1, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+                   send_weekday = VALUES(send_weekday),
+                   updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                [$autoOn, $weekday, $userId, $now]
+            );
+        } catch (Throwable $e2) {
+            db()->query(
+                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, updated_by, updated_at)
+                 VALUES (1, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+                   updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                [$autoOn, $userId, $now]
+            );
+        }
+    }
+}
