@@ -34,33 +34,12 @@ if (!$request) {
 // Mark request as viewed by this approver
 db()->update('requests', ['viewed_at' => date(DATETIME_FORMAT)], 'id = ?', [$requestId]);
 
-// Check if user can approve this request
-$canApprove = false;
-$approvalType = '';
+// Check if user can approve this request (assigned actor, motorpool head, Admin / All Father backup)
 $userRole = userRole();
 $isCurrentUserApprover = $request->approver_id == userId();
 $isCurrentUserMotorpool = $request->motorpool_head_id == userId();
-
-if ($request->status === STATUS_PENDING_MOTORPOOL) {
-    if ($request->motorpool_head_id == userId() || isAdmin()) {
-        $canApprove = true;
-        $approvalType = 'motorpool';
-    }
-} elseif ($request->status === STATUS_PENDING) {
-    if ($request->approver_id == userId() || isAdmin()) {
-        $canApprove = true;
-        $approvalType = 'department';
-    }
-} elseif ($request->status === STATUS_REVISION) {
-    // Both approver and motorpool can process revision requests
-    if ($request->approver_id == userId() || isAdmin()) {
-        $canApprove = true;
-        $approvalType = 'department';
-    } elseif ($request->motorpool_head_id == userId()) {
-        $canApprove = true;
-        $approvalType = 'motorpool';
-    }
-}
+$approvalType = vehicleRequestApprovalTypeForCurrentUser($request) ?? '';
+$canApprove = $approvalType !== '';
 
 // Get approval workflow status for each stage
 $departmentApproval = db()->fetch(

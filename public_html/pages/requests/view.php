@@ -157,6 +157,16 @@ require_once INCLUDES_PATH . '/header.php';
                 </button>
             <?php endif; ?>
 
+            <?php
+            $vehicleApprovalType = vehicleRequestApprovalTypeForCurrentUser($request);
+            if ($vehicleApprovalType):
+            ?>
+                <a href="<?= APP_URL ?>/?page=approvals&action=view&id=<?= $requestId ?>"
+                   class="btn btn-success">
+                    <i class="bi bi-check-circle me-1"></i><?= $vehicleApprovalType === 'motorpool' ? 'Review / Approve (Motorpool)' : 'Review / Approve' ?>
+                </a>
+            <?php endif; ?>
+
             <?php if (isMotorpool() && $request->status === STATUS_APPROVED): ?>
                 <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#overrideModal">
                     <i class="bi bi-pencil-square me-1"></i>Override Vehicle/Driver

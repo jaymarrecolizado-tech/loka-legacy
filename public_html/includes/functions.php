@@ -16,6 +16,7 @@ require_once __DIR__ . '/vehicle_care.php';
 require_once __DIR__ . '/report_helpers.php';
 require_once __DIR__ . '/gas_voucher_print.php';
 require_once __DIR__ . '/request_on_behalf.php';
+require_once __DIR__ . '/request_approval.php';
 require_once __DIR__ . '/gas_voucher_used.php';
 
 /**

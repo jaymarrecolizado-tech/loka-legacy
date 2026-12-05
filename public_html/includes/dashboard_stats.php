@@ -423,7 +423,9 @@ function dashboardMapQueueRows(array $rows, string $kind): array
             'age' => dashboardRelativeAge($row->updated_at ?? null),
             'href' => $kind === 'voucher'
                 ? APP_URL . '/?page=gas-vouchers&action=view&id=' . $id
-                : APP_URL . '/?page=requests&action=view&id=' . $id,
+                : (in_array((string) ($row->status ?? ''), ['pending', 'pending_motorpool', 'revision'], true)
+                    ? APP_URL . '/?page=approvals&action=view&id=' . $id
+                    : APP_URL . '/?page=requests&action=view&id=' . $id),
         ];
     }
     return $mapped;

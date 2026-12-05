@@ -289,6 +289,13 @@ require_once INCLUDES_PATH . '/header.php';
                                        class="btn btn-sm btn-outline-primary" title="View">
                                         <i class="bi bi-eye"></i>
                                     </a>
+                                    <?php $rowApprovalType = vehicleRequestApprovalTypeForCurrentUser($request); ?>
+                                    <?php if ($rowApprovalType): ?>
+                                    <a href="<?= APP_URL ?>/?page=approvals&action=view&id=<?= $request->id ?>"
+                                       class="btn btn-sm btn-success" title="<?= $rowApprovalType === 'motorpool' ? 'Review / Approve (Motorpool)' : 'Review / Approve' ?>">
+                                        <i class="bi bi-check-lg"></i>
+                                    </a>
+                                    <?php endif; ?>
                                     <?php
                                     // Unrelated rows expose View only. Owner actions stay
                                     // owner-scoped; Administrator/All Father keep their existing

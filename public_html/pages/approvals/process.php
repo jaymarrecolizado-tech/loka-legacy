@@ -61,36 +61,27 @@ if (!$request) {
     redirectWith('/?page=approvals', 'danger', 'Request not found.');
 }
 
-// Validate permissions
-$canProcess = false;
+// Validate permissions (assigned actor, any motorpool head at motorpool, Admin / All Father backup)
 $currentUserId = userId();
 $isAdminOverride = false;
+$resolvedType = vehicleRequestApprovalTypeForCurrentUser($request);
+$canProcess = $resolvedType !== null;
 
-// Handle revision requests - can be processed by either approver or motorpool
-if ($request->status === STATUS_REVISION) {
-    // Check if current user is the assigned approver or motorpool head
-    if ($request->approver_id == $currentUserId || $request->motorpool_head_id == $currentUserId || isAdmin()) {
-        $canProcess = true;
-        // Determine approval type based on who is processing
+if ($canProcess) {
+    if ($request->status === STATUS_REVISION) {
         if ($approvalType === 'motorpool' || $request->motorpool_head_id == $currentUserId || isMotorpool()) {
             $approvalType = 'motorpool';
         } else {
             $approvalType = 'department';
         }
         $isAdminOverride = isAdmin();
-    }
-} elseif ($approvalType === 'motorpool' && $request->status === STATUS_PENDING_MOTORPOOL) {
-    // Motorpool heads can process ANY request in pending_motorpool status (not just assigned ones)
-    // This allows motorpool heads to override and handle all vehicle assignments
-    if ($request->motorpool_head_id == $currentUserId || isMotorpool() || isAdmin()) {
-        $canProcess = true;
-        // Mark as override if motorpool head is processing someone else's assigned request
-        $isAdminOverride = ($request->motorpool_head_id != $currentUserId && (isMotorpool() || isAdmin()));
-    }
-} elseif ($approvalType === 'department' && $request->status === STATUS_PENDING) {
-    if ($request->approver_id == $currentUserId || isAdmin()) {
-        $canProcess = true;
-        $isAdminOverride = isAdmin() && $request->approver_id != $currentUserId;
+    } else {
+        $approvalType = $resolvedType;
+        if ($approvalType === 'motorpool') {
+            $isAdminOverride = ($request->motorpool_head_id != $currentUserId && (isMotorpool() || isAdmin()));
+        } else {
+            $isAdminOverride = isAdmin() && $request->approver_id != $currentUserId;
+        }
     }
 }
 
