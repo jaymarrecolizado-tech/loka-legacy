@@ -160,7 +160,7 @@ function gasVoucherReceiptOcrScripts(): string
 {
     return '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
         . '<script src="' . ASSETS_PATH . '/js/receipt-ocr-lib.js?v=' . e(APP_VERSION) . '"></script>'
-        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
+        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '-nostation"></script>';
 }
 
 function gasVoucherWeeklyRecipientUsers(): array

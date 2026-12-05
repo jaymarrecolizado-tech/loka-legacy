@@ -25,7 +25,6 @@
     var dateInput = form.querySelector('input[name="date_withdrawn"]');
     var litersInput = form.querySelector('input[name="actual_liters"]');
     var amountInput = form.querySelector('input[name="actual_amount"]');
-    var stationInput = form.querySelector('input[name="gas_station"]:not([type="hidden"]):not([disabled]):not([readonly])');
     var knownStations = [];
     var stream = null;
     var torchOn = false;
@@ -139,9 +138,7 @@
         if (parsed.amount && amountInput) {
             amountInput.value = String(parsed.amount);
         }
-        if (parsed.gas_station && stationInput && !stationInput.disabled && !stationInput.readOnly) {
-            stationInput.value = parsed.gas_station;
-        }
+        // Gasoline station is locked to the voucher. Never fill it from OCR.
     }
 
     function frameLuma() {
@@ -218,7 +215,7 @@
 
     async function runOcr(file) {
         if (!file || file.type === 'application/pdf') {
-            setStatus('PDF saved. Type the receipt number, amount, date, liters, and station.');
+            setStatus('PDF saved. Type the receipt number, amount, date, and liters.');
             return;
         }
         if (typeof Tesseract === 'undefined' || !window.LokaReceiptOcr) {
@@ -251,7 +248,7 @@
             }
             var parsed = LokaReceiptOcr.mergeParse(texts, knownStations);
             fillFields(parsed);
-            var found = ['receipt_no', 'amount', 'date', 'liters', 'gas_station'].filter(function (k) { return parsed[k]; });
+            var found = ['receipt_no', 'amount', 'date', 'liters'].filter(function (k) { return parsed[k]; });
             if (found.length) {
                 setStatus('Check the filled values. Printed and handwritten text were read from the whole receipt.');
             } else {
