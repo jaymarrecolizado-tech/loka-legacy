@@ -64,8 +64,11 @@ $fake = [
     'used' => [],
     'approved' => [],
     'rejected' => [],
-    'by_station' => ['Petron' => 6],
-    'by_fund' => ['ELGU' => 4],
+    'by_station' => [
+        'Petromar Trade and Development Corporation' => 6,
+        'Sidhazel Gasoline Station' => 4,
+    ],
+    'by_fund' => ['IIDB' => 3, 'Free WIFI' => 2, 'GASS' => 2, 'ELGU' => 2, 'eGOV' => 1],
     'is_week' => true,
 ];
 if (!function_exists('e')) {
@@ -80,7 +83,7 @@ expectWeekly('html has disapproved heading', str_contains($html, 'Disapproved in
 expectWeekly('html has used heading', str_contains($html, 'Used in this period'), true);
 expectWeekly('html has utilization', str_contains($html, 'Utilization rate'), true);
 expectWeekly('html has approval rate', str_contains($html, 'Approval rate'), true);
-expectWeekly('html has station breakdown', str_contains($html, 'Petron'), true);
+expectWeekly('html has station breakdown', str_contains($html, 'Petromar'), true);
 expectWeekly('html names sunday-saturday week', str_contains($html, 'Sunday–Saturday week'), true);
 
 $tz = new DateTimeZone('Asia/Manila');
@@ -176,6 +179,16 @@ require_once dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf
 $srcPdf = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf.php');
 expectWeekly('pdf letterhead uses dict logo', str_contains($srcPdf, 'dict_logo'), true);
 expectWeekly('pdf letterhead uses bagong pilipinas logo', str_contains($srcPdf, 'bp_logo'), true);
+expectWeekly('pdf letterhead uses times agency text', str_contains($srcPdf, "SetFont('times', 'B', 12)"), true);
+expectWeekly('pdf letterhead has navy bar', str_contains($srcPdf, 'Rect(0, 32.6, $pageW, 2.2, \'F\')'), true);
+$srcCharts = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf_charts.php');
+expectWeekly('pdf figure has support table', str_contains($srcCharts, 'function gasVoucherWeeklyPdfSupportTable'), true);
+expectWeekly('pdf figure block pairs chart and table', str_contains($srcCharts, 'function gasVoucherWeeklyPdfFigureBlock'), true);
+$topItems = gasVoucherWeeklyPdfTopItems([
+    'A' => 10, 'B' => 9, 'C' => 8, 'D' => 7, 'E' => 6, 'F' => 5, 'G' => 4, 'H' => 3,
+]);
+expectWeekly('top items keeps six plus others', count($topItems), 7);
+expectWeekly('others sums remainder', $topItems[6]['label'] === 'Others' && $topItems[6]['value'] === 7, true);
 $imgDir = dirname(__DIR__, 2) . '/public_html/assets/img/';
 expectWeekly('logo files exist', (is_file($imgDir . 'dict_logo.png') || is_file($imgDir . 'dict_logo.jpg')) && (is_file($imgDir . 'bp_logo.png') || is_file($imgDir . 'bp_logo.jpg')), true);
 
@@ -188,7 +201,7 @@ $pageCount = $built->getNumPages();
 $bin = $built->Output('weekly-test.pdf', 'S');
 expectWeekly('pdf binary starts with %PDF', str_starts_with($bin, '%PDF'), true);
 expectWeekly('pdf is not empty', strlen($bin) > 2000, true);
-expectWeekly('pdf has cover, charts, and annex pages', $pageCount, 3);
+expectWeekly('pdf has cover, two chart, and annex pages', $pageCount, 4);
 expectWeekly('cron uses preferred weekday', str_contains($cron, 'not_send_day') && str_contains($cron, 'gasVoucherWeeklySendWeekday'), true);
 expectWeekly('cron waits for send time', str_contains($cron, 'not_send_time') && str_contains($cron, 'gasVoucherWeeklySendTime'), true);
 expectWeekly('list links weekly report', str_contains($list, 'Weekly report'), true);

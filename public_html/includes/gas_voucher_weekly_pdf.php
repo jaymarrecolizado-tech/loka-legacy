@@ -9,11 +9,15 @@ require_once dirname(__DIR__) . '/vendor/tecnickcom/tcpdf/tcpdf.php';
 
 function gasVoucherWeeklyPdfLogoFile(string $stem): ?string
 {
+    $png = BASE_PATH . '/assets/img/' . $stem . '.png';
     $jpg = BASE_PATH . '/assets/img/' . $stem . '.jpg';
+    $canPngAlpha = extension_loaded('gd') || extension_loaded('imagick');
+    if (is_file($png) && $canPngAlpha) {
+        return $png;
+    }
     if (is_file($jpg)) {
         return $jpg;
     }
-    $png = BASE_PATH . '/assets/img/' . $stem . '.png';
     return is_file($png) ? $png : null;
 }
 
@@ -21,29 +25,33 @@ class LokaWeeklyReportPdf extends TCPDF
 {
     public function Header(): void
     {
+        $pageW = $this->getPageWidth();
         $dict = gasVoucherWeeklyPdfLogoFile('dict_logo');
         $bp = gasVoucherWeeklyPdfLogoFile('bp_logo');
         if ($dict !== null) {
-            $this->Image($dict, 12, 6, 18, 0, '', '', '', true, 150);
+            $this->Image($dict, 8, 4, 26, 0, '', '', '', true, 150);
         }
         if ($bp !== null) {
-            $this->Image($bp, $this->getPageWidth() - 32, 6, 0, 18, '', '', '', true, 150);
+            $this->Image($bp, $pageW - 36, 3.5, 0, 26, '', '', '', true, 150);
         }
-        $inner = $this->getPageWidth() - $this->lMargin - $this->rMargin - 44;
-        $this->SetXY($this->lMargin + 22, 7);
+        $inner = $pageW - 76;
+        $this->SetXY(38, 7);
         $this->SetFont('times', '', 9);
         $this->Cell($inner, 4, 'Republic of the Philippines', 0, 2, 'C');
-        $this->SetFont('times', 'B', 11);
-        $this->Cell($inner, 5, 'Department of Information and Communications Technology', 0, 2, 'C');
+        $this->SetFont('times', 'B', 12);
+        $this->Cell($inner, 5.5, 'Department of Information and Communications Technology', 0, 2, 'C');
         $this->SetFont('times', '', 8);
         $this->Cell($inner, 4, 'Regional Office 02, 02 Bagay Road, San Gabriel, Tuguegarao City, Cagayan 3500', 0, 2, 'C');
-        $y = $this->GetY() + 1;
         $this->SetDrawColor(0, 51, 141);
-        $this->SetLineWidth(0.6);
-        $this->Line($this->lMargin, $y, $this->getPageWidth() - $this->rMargin, $y);
-        $this->SetLineWidth(0.2);
-        $this->Line($this->lMargin, $y + 1.2, $this->getPageWidth() - $this->rMargin, $y + 1.2);
+        $this->SetLineWidth(0.7);
+        $this->Line(0, 30.4, $pageW, 30.4);
+        $this->SetLineWidth(0.22);
+        $this->Line(0, 31.7, $pageW, 31.7);
+        $this->SetFillColor(0, 82, 180);
+        $this->Rect(0, 32.6, $pageW, 2.2, 'F');
         $this->SetDrawColor(0, 0, 0);
+        $this->SetFillColor(255, 255, 255);
+        $this->SetLineWidth(0.2);
     }
 
     public function Footer(): void
@@ -98,9 +106,9 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->SetCreator('LOKA Fleet Management');
     $pdf->SetAuthor($preparedBy !== '' ? $preparedBy : 'LOKA');
     $pdf->SetTitle('Weekly Gas Voucher Utilization Report');
-    $pdf->setHeaderMargin(6);
+    $pdf->setHeaderMargin(4);
     $pdf->setFooterMargin(10);
-    $pdf->SetMargins(14, 32, 14);
+    $pdf->SetMargins(12, 38, 12);
     $pdf->SetAutoPageBreak(true, 16);
     $pdf->AddPage();
 
@@ -125,7 +133,7 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
         4,
         'This report presents gas voucher utilization of DICT Regional Office II for management review by the Motor Pool and Chief Administrative and Finance. Dates follow Asia/Manila. Utilization is the share of vouchers approved in this period that have already been marked used. Unused backlog is the live count of all approved vouchers not yet used.',
         0,
-        'J',
+        'L',
         false,
         1
     );
@@ -133,57 +141,85 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->SetFont('helvetica', 'B', 10);
     $pdf->Cell(0, 6, 'II. Summary of findings', 0, 1);
     $pdf->SetFont('helvetica', '', 8);
-    $pdf->MultiCell(0, 4, gasVoucherWeeklyPdfNarrative($data), 0, 'J', false, 1);
+    $pdf->MultiCell(0, 4, gasVoucherWeeklyPdfNarrative($data), 0, 'L', false, 1);
     $pdf->Ln(2);
 
     gasVoucherWeeklyPdfKpiStrip($pdf, $k);
 
-    $pdf->AddPage();
-    $pdf->SetAutoPageBreak(false);
-    $pdf->SetFont('helvetica', 'B', 10);
-    $pdf->Cell(0, 6, 'III. Charts', 0, 1);
-    $pdf->SetFont('helvetica', '', 8);
-    $pdf->MultiCell(0, 4, 'Figure 1 shows voucher volume for the period. Figure 2 shows how many of this period\'s approvals are already used. Figures 3 and 4 group used vouchers by gasoline station and fund source (top six).', 0, 'L', false, 1);
-    $pdf->Ln(2);
-
-    $left = $pdf->GetX();
-    $top = $pdf->GetY();
-    $margins = $pdf->getMargins();
-    $half = ($pdf->getPageWidth() - $margins['left'] - $margins['right'] - 6) / 2;
-    gasVoucherWeeklyPdfDrawBars($pdf, $left, $top, $half, 58, [
+    $volumeItems = [
         ['label' => 'Submitted', 'value' => (int) $k->submitted, 'color' => [108, 117, 125]],
         ['label' => 'Approved', 'value' => (int) $k->approved, 'color' => [25, 135, 84]],
         ['label' => 'Disapproved', 'value' => (int) $k->rejected, 'color' => [220, 53, 69]],
         ['label' => 'Used', 'value' => (int) $k->used, 'color' => [13, 110, 253]],
-    ], 'Figure 1. Voucher volume (count)');
+    ];
     $unusedOfPeriod = max(0, (int) $k->approved - (int) $k->approved_and_used);
-    gasVoucherWeeklyPdfDrawPie($pdf, $left + $half + 6, $top, $half, 58, [
+    $utilItems = [
         ['label' => 'Used', 'value' => (int) $k->approved_and_used, 'color' => [25, 135, 84]],
         ['label' => 'Approved, unused', 'value' => $unusedOfPeriod, 'color' => [255, 193, 7]],
-    ], 'Figure 2. Utilization of approvals in this period');
-    $pdf->SetY($top + 62);
+    ];
+    $stationItems = gasVoucherWeeklyPdfTopItems($data['by_station']);
+    $fundItems = gasVoucherWeeklyPdfTopItems($data['by_fund']);
 
-    $stationItems = [];
-    $i = 0;
-    $palette = [[0, 51, 141], [13, 110, 253], [25, 135, 84], [253, 126, 20], [111, 66, 193], [220, 53, 69]];
-    foreach ($data['by_station'] as $label => $count) {
-        $stationItems[] = ['label' => (string) $label, 'value' => (int) $count, 'color' => $palette[$i++ % count($palette)]];
-        if ($i >= 6) {
-            break;
-        }
-    }
-    $fundItems = [];
-    $i = 0;
-    foreach ($data['by_fund'] as $label => $count) {
-        $fundItems[] = ['label' => (string) $label, 'value' => (int) $count, 'color' => $palette[$i++ % count($palette)]];
-        if ($i >= 6) {
-            break;
-        }
-    }
-    $top = $pdf->GetY();
-    gasVoucherWeeklyPdfDrawHBars($pdf, $left, $top, $half, 48, $stationItems, 'Figure 3. Used vouchers by gasoline station');
-    gasVoucherWeeklyPdfDrawHBars($pdf, $left + $half + 6, $top, $half, 48, $fundItems, 'Figure 4. Used vouchers by fund source');
-    $pdf->SetY($top + 52);
+    $pdf->AddPage();
+    $pdf->SetAutoPageBreak(false);
+    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->Cell(0, 6, 'III. Charts and supporting data', 0, 1);
+    $pdf->SetFont('helvetica', '', 8);
+    $pdf->MultiCell(0, 4, 'Each figure is paired with the table of values used to draw it. Composition charts also show each row\'s share of that figure\'s total.', 0, 'L', false, 1);
+    $pdf->Ln(1);
+    $margins = $pdf->getMargins();
+    $full = $pdf->getPageWidth() - $margins['left'] - $margins['right'];
+    $left = $pdf->GetX();
+    $figH = 68;
+    gasVoucherWeeklyPdfFigureBlock(
+        $pdf,
+        $left,
+        $pdf->GetY(),
+        $full,
+        $figH,
+        'Figure 1. Voucher volume (count)',
+        'Submitted, approved, disapproved, and used vouchers in this period. Used is counted by date withdrawn and may include vouchers approved in an earlier period.',
+        'bars',
+        $volumeItems
+    );
+    gasVoucherWeeklyPdfFigureBlock(
+        $pdf,
+        $left,
+        $pdf->GetY() + 2,
+        $full,
+        $figH,
+        'Figure 2. Utilization of approvals in this period',
+        'Of the vouchers approved in this period, how many have already been marked used. Unused here is only this period\'s approvals, not the all-time backlog.',
+        'pie',
+        $utilItems
+    );
+
+    $pdf->AddPage();
+    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->Cell(0, 6, 'III. Charts and supporting data (continued)', 0, 1);
+    $pdf->Ln(1);
+    gasVoucherWeeklyPdfFigureBlock(
+        $pdf,
+        $left,
+        $pdf->GetY(),
+        $full,
+        $figH,
+        'Figure 3. Used vouchers by gasoline station',
+        'Count of used vouchers in this period by station named on the voucher. The table shows the full station name; the chart shows the same rows.',
+        'hbars',
+        $stationItems
+    );
+    gasVoucherWeeklyPdfFigureBlock(
+        $pdf,
+        $left,
+        $pdf->GetY() + 2,
+        $full,
+        $figH,
+        'Figure 4. Used vouchers by fund source',
+        'Count of used vouchers in this period by fund source. The table lists the same values used to draw the bars.',
+        'hbars',
+        $fundItems
+    );
     $pdf->SetAutoPageBreak(true, 16);
 
     $pdf->AddPage();
