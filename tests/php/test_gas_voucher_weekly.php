@@ -138,6 +138,40 @@ expectWeekly('index routes csv', str_contains($index, "action === 'export-weekly
 expectWeekly('index routes pdf', str_contains($index, "action === 'export-weekly-pdf'"), true);
 expectWeekly('csv uses range resolver', str_contains($csv, 'gasVoucherWeeklyResolveRange'), true);
 expectWeekly('pdf uses range resolver', str_contains($pdf, 'gasVoucherWeeklyResolveRange'), true);
+expectWeekly('pdf renders formal report', str_contains($pdf, 'gasVoucherWeeklyRenderPdf'), true);
+
+if (!defined('CURLOPT_CONNECTTIMEOUT')) {
+    define('CURLOPT_CONNECTTIMEOUT', 78);
+    define('CURLOPT_MAXREDIRS', 68);
+    define('CURLOPT_PROTOCOLS', 181);
+    define('CURLPROTO_HTTPS', 2);
+    define('CURLPROTO_HTTP', 1);
+    define('CURLPROTO_FTP', 4);
+    define('CURLPROTO_FTPS', 8);
+    define('CURLOPT_SSL_VERIFYHOST', 81);
+    define('CURLOPT_SSL_VERIFYPEER', 64);
+    define('CURLOPT_TIMEOUT', 13);
+    define('CURLOPT_USERAGENT', 10018);
+    define('CURLOPT_FAILONERROR', 45);
+    define('CURLOPT_RETURNTRANSFER', 19913);
+}
+require_once dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf.php';
+$srcPdf = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf.php');
+expectWeekly('pdf letterhead uses dict logo', str_contains($srcPdf, 'dict_logo'), true);
+expectWeekly('pdf letterhead uses bagong pilipinas logo', str_contains($srcPdf, 'bp_logo'), true);
+$imgDir = dirname(__DIR__, 2) . '/public_html/assets/img/';
+expectWeekly('logo files exist', (is_file($imgDir . 'dict_logo.png') || is_file($imgDir . 'dict_logo.jpg')) && (is_file($imgDir . 'bp_logo.png') || is_file($imgDir . 'bp_logo.jpg')), true);
+
+$narrative = gasVoucherWeeklyPdfNarrative($fake);
+expectWeekly('narrative names motor pool', str_contains($narrative, 'Motor Pool'), true);
+expectWeekly('narrative has utilization', str_contains($narrative, '88.9%'), true);
+
+$built = gasVoucherWeeklyRenderPdf($fake, ['start' => '2026-11-29', 'end' => '2026-12-05', 'preset' => 'this_week'], 'Test Officer');
+$pageCount = $built->getNumPages();
+$bin = $built->Output('weekly-test.pdf', 'S');
+expectWeekly('pdf binary starts with %PDF', str_starts_with($bin, '%PDF'), true);
+expectWeekly('pdf is not empty', strlen($bin) > 2000, true);
+expectWeekly('pdf has cover, charts, and annex pages', $pageCount, 3);
 expectWeekly('cron uses preferred weekday', str_contains($cron, 'not_send_day') && str_contains($cron, 'gasVoucherWeeklySendWeekday'), true);
 expectWeekly('list links weekly report', str_contains($list, 'Weekly report'), true);
 expectWeekly('cron uses shared html', str_contains($cron, 'gasVoucherWeeklyReportHtml'), true);
