@@ -5,7 +5,10 @@
  * Main Entry Point / Router
  */
 
-require_once __DIR__ . '/includes/deny_sensitive_http.php';
+$denySensitiveHttp = __DIR__ . '/includes/deny_sensitive_http.php';
+if (is_file($denySensitiveHttp)) {
+    require_once $denySensitiveHttp;
+}
 
 // Load environment variables
 $envFile = __DIR__ . '/.env';
@@ -53,7 +56,10 @@ if ($isProduction) {
     ini_set('log_errors', 1);
 }
 
-require_once __DIR__ . '/includes/harden_logs.php';
+$hardenLogs = __DIR__ . '/includes/harden_logs.php';
+if (is_file($hardenLogs)) {
+    require_once $hardenLogs;
+}
 
 if ($isProduction) {
     $errorLogDir = defined('LOKA_LOG_DIR') ? LOKA_LOG_DIR : (__DIR__ . '/logs');
