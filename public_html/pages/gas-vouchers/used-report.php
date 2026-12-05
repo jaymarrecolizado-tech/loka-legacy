@@ -109,13 +109,14 @@ require_once INCLUDES_PATH . '/header.php';
                         <th>Plate / driver</th>
                         <th>Station</th>
                         <th>Actual liters</th>
+                        <th>Amount</th>
                         <th>Verified by</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!$rows): ?>
-                    <tr><td colspan="8" class="text-muted text-center py-4">No used vouchers in this week.</td></tr>
+                    <tr><td colspan="9" class="text-muted text-center py-4">No used vouchers in this week.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($rows as $r): ?>
                     <tr>
@@ -131,6 +132,7 @@ require_once INCLUDES_PATH . '/header.php';
                         </td>
                         <td><?= e($r->gas_station ?? '—') ?></td>
                         <td><?= e(number_format((float) $r->actual_liters, 2)) ?> L</td>
+                        <td><?= e(isset($r->actual_amount) && $r->actual_amount !== null && $r->actual_amount !== '' ? number_format((float) $r->actual_amount, 2) : '—') ?></td>
                         <td>
                             <div><?= e($r->verified_by_name ?? '—') ?></div>
                             <div class="small text-muted"><?= e($r->verified_by_role ?? '') ?></div>

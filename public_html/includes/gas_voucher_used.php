@@ -112,7 +112,7 @@ function gasVoucherUsedReportRows(string $start, string $end): array
 {
     return db()->fetchAll(
         "SELECT gv.id, gv.voucher_no, gv.vehicle_plate, gv.driver_name, gv.gas_station,
-                gv.fuel_type, gv.unit, gv.quantity, gv.actual_liters, gv.date_withdrawn,
+                gv.fuel_type, gv.unit, gv.quantity, gv.actual_liters, gv.actual_amount, gv.date_withdrawn,
                 gv.receipt_no,
                 gv.utilized_at, gv.receipt_path, gv.fund_source, gv.purpose,
                 verifier.name AS verified_by_name, verifier.role AS verified_by_role
@@ -124,6 +124,13 @@ function gasVoucherUsedReportRows(string $start, string $end): array
          ORDER BY gv.date_withdrawn ASC, gv.voucher_no ASC",
         [$start, $end]
     );
+}
+
+function gasVoucherReceiptOcrScripts(): string
+{
+    return '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
+        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr-lib.js?v=' . e(APP_VERSION) . '"></script>'
+        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
 }
 
 function gasVoucherWeeklyRecipientUsers(): array

@@ -422,6 +422,8 @@ require_once INCLUDES_PATH . '/header.php';
                         <div class="fw-semibold mb-2"><?= e($voucher->date_withdrawn ? date('M d, Y', strtotime($voucher->date_withdrawn)) : '—') ?></div>
                         <div class="small text-muted mb-1">Actual liters</div>
                         <div class="fw-semibold mb-2"><?= e($voucher->actual_liters !== null && $voucher->actual_liters !== '' ? number_format((float) $voucher->actual_liters, 2) . ' L' : '—') ?></div>
+                        <div class="small text-muted mb-1">Actual amount</div>
+                        <div class="fw-semibold mb-2"><?= e($voucher->actual_amount !== null && $voucher->actual_amount !== '' ? '₱' . number_format((float) $voucher->actual_amount, 2) : '—') ?></div>
                         <div class="small text-muted mb-1">Gasoline station</div>
                         <div class="fw-semibold mb-2"><?= e($voucher->gas_station ?? '—') ?></div>
                         <div class="small text-muted mb-1">Verified by</div>
@@ -502,8 +504,7 @@ require_once INCLUDES_PATH . '/header.php';
 
 <?php
 if ($voucher->status === 'approved' && !gasVoucherIsUsed($voucher) && canMarkGasVoucherUsed()) {
-    $pageScripts = '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
-        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
+    $pageScripts = gasVoucherReceiptOcrScripts();
 }
 require_once INCLUDES_PATH . '/footer.php';
 ?>

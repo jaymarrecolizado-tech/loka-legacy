@@ -23,28 +23,122 @@ function gasVoucherParseReceiptText(string $text, array $knownStations = []): ar
 {
     $lines = preg_split('/\R+/', trim($text)) ?: [];
     $upper = strtoupper(preg_replace('/[ \t]+/', ' ', $text));
+    $upper = gasVoucherJoinSpacedDigits($upper);
 
     return [
         'receipt_no' => gasVoucherParseReceiptNumber($upper),
         'date' => gasVoucherParseReceiptDate($upper),
         'liters' => gasVoucherParseReceiptLiters($upper),
+        'amount' => gasVoucherParseReceiptAmount($upper),
         'gas_station' => gasVoucherParseReceiptStation($lines, $upper, $knownStations),
     ];
 }
 
+function gasVoucherJoinSpacedDigits(string $upper): string
+{
+    $out = preg_replace_callback(
+        '/(?:(?<=^)|(?<=\s))(?:\d(?:[ \t]+)){3,}\d(?=\s|$)/',
+        static function ($m) {
+            return preg_replace('/\s+/', '', $m[0]) ?? $m[0];
+        },
+        $upper
+    );
+    return $out ?? $upper;
+}
+
+function gasVoucherCleanReceiptToken(string $token): ?string
+{
+    $token = strtoupper(trim($token, " \t.:-#"));
+    $token = preg_replace('/\s+/', '', $token) ?? $token;
+    if ($token === '' || preg_match('/^\d{1,2}[\/\-]\d{1,2}/', $token)) {
+        return null;
+    }
+    $mapped = strtr($token, [
+        'O' => '0', 'Q' => '0', 'D' => '0', 'I' => '1', 'L' => '1',
+        'Z' => '2', 'S' => '5', 'G' => '6', 'B' => '8',
+    ]);
+    $digits = preg_match_all('/\d/', $mapped);
+    if ($digits >= 4 && preg_match('/^[0-9OQIDLZSGB\-\/]+$/', $token)) {
+        $token = $mapped;
+    }
+    $token = preg_replace('/[^A-Z0-9\-\/]/', '', $token) ?? '';
+    if (strlen($token) < 4 || strlen($token) > 24 || !preg_match('/\d{4,}/', $token)) {
+        return null;
+    }
+    if (preg_match('/^20\d{6}$/', $token)) {
+        return null;
+    }
+    return $token;
+}
+
 function gasVoucherParseReceiptNumber(string $upper): ?string
 {
-    $patterns = [
-        '/(?:OFFICIAL\s+RECEIPT|OR|S\.?I\.?|SALES\s+INVOICE|INV(?:OICE)?|RECEIPT|REF(?:ERENCE)?|TRANS(?:ACTION)?)\s*(?:NO\.?|NUMBER|#|:)?\s*([A-Z0-9][A-Z0-9\-\/]{2,24})/',
-        '/\b(?:NO\.?|#)\s*([A-Z]{0,4}\d{4,12}[A-Z0-9\-]*)\b/',
-    ];
-    foreach ($patterns as $re) {
-        if (preg_match($re, $upper, $m)) {
-            $n = trim($m[1], ' .:-');
-            if ($n !== '' && !preg_match('/^\d{1,2}[\/\-]\d{1,2}/', $n)) {
+    $label = '/(?:OFFICIAL\s+RECEIPT|\b[O0QD]R\b|\b[S5][I1L]\b|SALES\s+INVOICE|INV(?:OICE)?|RECEIPT|REF(?:ERENCE)?|TRANS(?:ACTION)?)\s*(?:NO\.?|NUMBER|#|:|N0)?\s*([A-Z0-9][A-Z0-9\-\/ ]{3,24})/';
+    if (preg_match($label, $upper, $m)) {
+        $n = gasVoucherCleanReceiptToken($m[1]);
+        if ($n !== null) {
+            return $n;
+        }
+    }
+    if (preg_match('/\b(?:NO\.?|#)\s*([A-Z]{0,4}\d{4,12}[A-Z0-9\-]*)\b/', $upper, $m)) {
+        $n = gasVoucherCleanReceiptToken($m[1]);
+        if ($n !== null) {
+            return $n;
+        }
+    }
+    if (preg_match_all('/\b(\d{6,16})\b/', $upper, $m)) {
+        foreach ($m[1] as $raw) {
+            $n = gasVoucherCleanReceiptToken($raw);
+            if ($n !== null) {
                 return $n;
             }
         }
+    }
+    return null;
+}
+
+function gasVoucherParseReceiptAmount(string $upper): ?float
+{
+    $money = '([0-9]{1,3}(?:[,\s][0-9]{3})+(?:[.\s][0-9]{2})?|[0-9]+[.\s][0-9]{2}|[0-9]{3,7})';
+    $patterns = [
+        '/(?:GRAND\s+TOTAL|AMOUNT\s+DUE|NET\s+AMOUNT|TOTAL\s+AMOUNT|\bTOTAL\b|\bAMOUNT\b|\bAMT\.?|\bPHP\b|\bP\b)[^\d₱]{0,24}' . $money . '/',
+        '/(?:PHP|₱)[ \t]*' . $money . '/',
+    ];
+    foreach ($patterns as $re) {
+        if (preg_match($re, $upper, $m)) {
+            $n = gasVoucherReceiptMoneyToFloat($m[1]);
+            if ($n !== null) {
+                return $n;
+            }
+        }
+    }
+    return null;
+}
+
+function gasVoucherReceiptMoneyToFloat(string $raw): ?float
+{
+    $raw = trim(str_replace(' ', '', $raw));
+    $raw = str_replace(',', '', $raw);
+    if (!is_numeric($raw)) {
+        return null;
+    }
+    $n = (float) $raw;
+    if ($n >= 1 && $n < 10000000) {
+        return round($n, 2);
+    }
+    return null;
+}
+
+function gasVoucherValidateActualAmount($amount): ?string
+{
+    if ($amount === '' || $amount === null) {
+        return 'Enter the actual amount from the receipt.';
+    }
+    if (!is_numeric($amount) || (float) $amount <= 0) {
+        return 'Enter an amount greater than zero, as shown on the receipt.';
+    }
+    if ((float) $amount > 9999999) {
+        return 'The amount looks too high. Check the receipt.';
     }
     return null;
 }
@@ -156,7 +250,7 @@ function gasVoucherParseReceiptStation(array $lines, string $upper, array $known
         if (strlen($line) < 4 || strlen($line) > 80) {
             continue;
         }
-        if (preg_match('/\d{2,}|\bOR\b|\bTOTAL\b|\bPHP\b|₱|LITER/i', $line)) {
+        if (preg_match('/\d{2,}|\bOR\b|\bTOTAL\b|\bAMOUNT\b|\bAMT\b|\bPHP\b|₱|LITER|DATE|VOLUME|RECEIPT/i', $line)) {
             continue;
         }
         if (preg_match('/[A-Za-z]{4,}/', $line)) {

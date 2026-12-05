@@ -1,6 +1,5 @@
 /**
- * Camera, JPEG compression, and Tesseract OCR for gas-voucher receipts.
- * Field parsing stays in sync with includes/gas_voucher_receipt_ocr.php.
+ * Camera calibration, JPEG compression, and multi-pass OCR for gas receipts.
  */
 (function () {
     'use strict';
@@ -12,21 +11,24 @@
         return;
     }
     var form = root.closest('form') || root;
-
     var fileInput = form.querySelector('input[name="receipt"]');
     var preview = root.querySelector('[data-receipt-preview]');
     var statusEl = root.querySelector('[data-receipt-status]');
     var cameraBtn = root.querySelector('[data-receipt-camera]');
     var captureBtn = root.querySelector('[data-receipt-capture]');
     var closeCamBtn = root.querySelector('[data-receipt-camera-close]');
+    var calibrateBtn = root.querySelector('[data-receipt-calibrate]');
+    var torchBtn = root.querySelector('[data-receipt-torch]');
     var video = root.querySelector('[data-receipt-video]');
     var camWrap = root.querySelector('[data-receipt-camera-wrap]');
     var receiptNo = form.querySelector('input[name="receipt_no"]');
     var dateInput = form.querySelector('input[name="date_withdrawn"]');
     var litersInput = form.querySelector('input[name="actual_liters"]');
+    var amountInput = form.querySelector('input[name="actual_amount"]');
     var stationInput = form.querySelector('input[name="gas_station"]');
     var knownStations = [];
     var stream = null;
+    var torchOn = false;
     var ocrBusy = false;
 
     try {
@@ -45,7 +47,12 @@
         statusEl.classList.toggle('text-muted', !isError);
     }
 
+    function videoTrack() {
+        return stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    }
+
     function stopCamera() {
+        torchOn = false;
         if (stream) {
             stream.getTracks().forEach(function (t) { t.stop(); });
             stream = null;
@@ -53,15 +60,11 @@
         if (video) {
             video.srcObject = null;
         }
-        if (camWrap) {
-            camWrap.classList.add('d-none');
-        }
-        if (captureBtn) {
-            captureBtn.classList.add('d-none');
-        }
-        if (closeCamBtn) {
-            closeCamBtn.classList.add('d-none');
-        }
+        [camWrap, captureBtn, closeCamBtn, calibrateBtn, torchBtn].forEach(function (el) {
+            if (el) {
+                el.classList.add('d-none');
+            }
+        });
     }
 
     function assignFile(file) {
@@ -72,9 +75,7 @@
             var dt = new DataTransfer();
             dt.items.add(file);
             fileInput.files = dt.files;
-        } catch (e) {
-            // File input stays as the user-picked file.
-        }
+        } catch (e) { /* keep picked file */ }
         fileInput.removeAttribute('required');
         if (preview) {
             preview.src = URL.createObjectURL(file);
@@ -100,9 +101,7 @@
 
     function canvasToBlob(canvas, quality) {
         return new Promise(function (resolve) {
-            canvas.toBlob(function (blob) {
-                resolve(blob);
-            }, 'image/jpeg', quality);
+            canvas.toBlob(function (blob) { resolve(blob); }, 'image/jpeg', quality);
         });
     }
 
@@ -117,92 +116,14 @@
         var canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(w * scale));
         canvas.height = Math.max(1, Math.round(h * scale));
-        var ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         var quality = 0.82;
         var blob = await canvasToBlob(canvas, quality);
         while (blob && blob.size > maxBytes && quality > 0.5) {
             quality -= 0.08;
             blob = await canvasToBlob(canvas, quality);
         }
-        if (!blob) {
-            return file;
-        }
-        return new File([blob], 'receipt.jpg', { type: 'image/jpeg', lastModified: Date.now() });
-    }
-
-    function parseReceipt(text) {
-        var upper = String(text || '').toUpperCase().replace(/[ \t]+/g, ' ');
-        var out = { receipt_no: null, date: null, liters: null, gas_station: null };
-        var no = upper.match(/(?:OFFICIAL\s+RECEIPT|OR|S\.?I\.?|SALES\s+INVOICE|INV(?:OICE)?|RECEIPT|REF(?:ERENCE)?|TRANS(?:ACTION)?)\s*(?:NO\.?|NUMBER|#|:)?\s*([A-Z0-9][A-Z0-9\-\/]{2,24})/);
-        if (no) {
-            out.receipt_no = no[1].replace(/[ .:-]+$/, '');
-        }
-        var lit = upper.match(/(\d{1,3}(?:[.,]\d{1,3})?)[ \t]*(?:L(?:ITERS?|ITRES?)?)\b/)
-            || upper.match(/(?:VOL(?:UME)?|QTY|QUANTITY|LITERS?|LITRES?)[ \t]*[:#]?[ \t]*(\d{1,3}(?:[.,]\d{1,3})?)/);
-        if (lit) {
-            var n = parseFloat(String(lit[1]).replace(',', '.'));
-            if (n > 0 && n <= 9999) {
-                out.liters = Math.round(n * 100) / 100;
-            }
-        }
-        var today = new Date();
-        today.setHours(0, 0, 0, 0);
-        var dates = [];
-        function pushDate(y, m, d) {
-            if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) {
-                return;
-            }
-            var dt = new Date(y, m - 1, d);
-            if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d || dt > today) {
-                return;
-            }
-            dates.push(dt);
-        }
-        upper.replace(/\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/g, function (_, y, m, d) {
-            pushDate(+y, +m, +d);
-            return _;
-        });
-        upper.replace(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g, function (_, a, b, y) {
-            var year = +y;
-            if (year < 100) {
-                year += year >= 70 ? 1900 : 2000;
-            }
-            a = +a;
-            b = +b;
-            if (a > 12 && b <= 12) {
-                pushDate(year, b, a);
-            } else if (b > 12 && a <= 12) {
-                pushDate(year, a, b);
-            } else {
-                pushDate(year, b, a);
-                pushDate(year, a, b);
-            }
-            return _;
-        });
-        dates.sort(function (x, y) { return Math.abs(today - x) - Math.abs(today - y); });
-        if (dates[0]) {
-            var mm = String(dates[0].getMonth() + 1).padStart(2, '0');
-            var dd = String(dates[0].getDate()).padStart(2, '0');
-            out.date = dates[0].getFullYear() + '-' + mm + '-' + dd;
-        }
-        var i;
-        for (i = 0; i < knownStations.length; i++) {
-            if (knownStations[i] && upper.indexOf(String(knownStations[i]).toUpperCase()) !== -1) {
-                out.gas_station = knownStations[i];
-                break;
-            }
-        }
-        if (!out.gas_station) {
-            var brands = ['PETROMAR', 'QUEENSFORTH', 'PETRON', 'SHELL', 'CALTEX', 'PHOENIX', 'SEAOIL', 'UNIOIL', 'PTT', 'JETTI', 'FLYING V', 'REPSOL'];
-            for (i = 0; i < brands.length; i++) {
-                if (upper.indexOf(brands[i]) !== -1) {
-                    out.gas_station = brands[i];
-                    break;
-                }
-            }
-        }
-        return out;
+        return blob ? new File([blob], 'receipt.jpg', { type: 'image/jpeg', lastModified: Date.now() }) : file;
     }
 
     function fillFields(parsed) {
@@ -215,17 +136,92 @@
         if (parsed.liters && litersInput) {
             litersInput.value = String(parsed.liters);
         }
+        if (parsed.amount && amountInput) {
+            amountInput.value = String(parsed.amount);
+        }
         if (parsed.gas_station && stationInput) {
             stationInput.value = parsed.gas_station;
         }
     }
 
-    async function runOcr(file) {
-        if (!file || file.type === 'application/pdf') {
-            setStatus('PDF saved. Type the receipt number, date, liters, and station.');
+    function frameLuma() {
+        if (!video || !video.videoWidth) {
+            return 128;
+        }
+        var c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 64;
+        c.getContext('2d').drawImage(video, 0, 0, 64, 64);
+        var d = c.getContext('2d').getImageData(0, 0, 64, 64).data;
+        var s = 0;
+        var n = 0;
+        var i;
+        for (i = 0; i < d.length; i += 16) {
+            s += (d[i] + d[i + 1] + d[i + 2]) / 3;
+            n++;
+        }
+        return n ? s / n : 128;
+    }
+
+    async function calibrateCamera() {
+        var track = videoTrack();
+        if (!track || !track.getCapabilities) {
+            setStatus('Camera is on. Fit the receipt in the white box.');
             return;
         }
-        if (typeof Tesseract === 'undefined' || typeof Tesseract.createWorker !== 'function') {
+        setStatus('Calibrating focus and brightness…');
+        var caps = track.getCapabilities();
+        var adv = {};
+        if (caps.focusMode && caps.focusMode.indexOf('continuous') !== -1) {
+            adv.focusMode = 'continuous';
+        }
+        if (caps.exposureMode && caps.exposureMode.indexOf('continuous') !== -1) {
+            adv.exposureMode = 'continuous';
+        }
+        if (caps.whiteBalanceMode && caps.whiteBalanceMode.indexOf('continuous') !== -1) {
+            adv.whiteBalanceMode = 'continuous';
+        }
+        if (caps.zoom && typeof caps.zoom.max === 'number') {
+            adv.zoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min || 1, 1.3));
+        }
+        try {
+            await track.applyConstraints({ advanced: [adv] });
+        } catch (e) { /* some phones reject mixed constraints */ }
+        if (caps.exposureCompensation) {
+            var ev = 0;
+            var min = caps.exposureCompensation.min;
+            var max = caps.exposureCompensation.max;
+            var step = caps.exposureCompensation.step || 0.3;
+            var i;
+            for (i = 0; i < 3; i++) {
+                var luma = frameLuma();
+                if (luma < 95) {
+                    ev = Math.min(max, ev + step * 2);
+                } else if (luma > 185) {
+                    ev = Math.max(min, ev - step * 2);
+                } else {
+                    break;
+                }
+                try {
+                    await track.applyConstraints({ advanced: [{ exposureCompensation: ev }] });
+                } catch (e2) {
+                    break;
+                }
+                await new Promise(function (r) { setTimeout(r, 160); });
+            }
+        }
+        if (torchBtn && caps.torch) {
+            torchBtn.classList.remove('d-none');
+        }
+        setStatus('Camera calibrated. Fit the receipt in the box; handwritten amount in the yellow band, then capture.');
+    }
+
+    async function runOcr(file) {
+        if (!file || file.type === 'application/pdf') {
+            setStatus('PDF saved. Type the receipt number, amount, date, liters, and station.');
+            return;
+        }
+        if (typeof Tesseract === 'undefined' || !window.LokaReceiptOcr) {
             setStatus('Photo ready. Type the values from the receipt, then mark as used.');
             return;
         }
@@ -233,16 +229,31 @@
             return;
         }
         ocrBusy = true;
-        setStatus('Reading the receipt…');
         var worker;
         try {
+            var img = await loadImage(file);
+            var passes = LokaReceiptOcr.variantsFromImage(img);
             worker = await Tesseract.createWorker('eng');
-            var result = await worker.recognize(file);
-            var parsed = parseReceipt((result && result.data && result.data.text) || '');
+            var texts = [];
+            var i;
+            for (i = 0; i < passes.length; i++) {
+                var pass = passes[i];
+                setStatus('Reading ' + pass.label + ' (' + (i + 1) + '/' + passes.length + ')…');
+                var params = { tessedit_pageseg_mode: pass.psm || '6' };
+                if (pass.digits) {
+                    params.tessedit_char_whitelist = '0123456789.,-/PHPAMTOTALphpamt ';
+                } else {
+                    params.tessedit_char_whitelist = '';
+                }
+                await worker.setParameters(params);
+                var result = await worker.recognize(pass.canvas);
+                texts.push((result && result.data && result.data.text) || '');
+            }
+            var parsed = LokaReceiptOcr.mergeParse(texts, knownStations);
             fillFields(parsed);
-            var found = ['receipt_no', 'date', 'liters', 'gas_station'].filter(function (k) { return parsed[k]; });
+            var found = ['receipt_no', 'amount', 'date', 'liters', 'gas_station'].filter(function (k) { return parsed[k]; });
             if (found.length) {
-                setStatus('Check the filled values against the receipt, then mark as used.');
+                setStatus('Check the filled values, especially handwritten amount and red receipt number.');
             } else {
                 setStatus('Could not read the numbers. Type them from the receipt.');
             }
@@ -264,8 +275,7 @@
             if (file.type && file.type.indexOf('image/') === 0) {
                 setStatus('Compressing photo…');
                 file = await compressImage(file);
-                var kb = Math.round(file.size / 1024);
-                setStatus('Photo ready (' + kb + ' KB). Reading the receipt…');
+                setStatus('Photo ready (' + Math.round(file.size / 1024) + ' KB). Reading the receipt…');
             }
             assignFile(file);
             await runOcr(file);
@@ -281,30 +291,32 @@
         });
     }
 
+    async function startCamera() {
+        stopCamera();
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                },
+                audio: false
+            });
+            video.srcObject = stream;
+            await video.play();
+            [camWrap, captureBtn, closeCamBtn, calibrateBtn].forEach(function (el) {
+                if (el) {
+                    el.classList.remove('d-none');
+                }
+            });
+            await calibrateCamera();
+        } catch (err) {
+            setStatus('Camera is not available. Choose a photo instead.', true);
+        }
+    }
+
     if (cameraBtn && video && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        cameraBtn.addEventListener('click', async function () {
-            stopCamera();
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-                    audio: false
-                });
-                video.srcObject = stream;
-                await video.play();
-                if (camWrap) {
-                    camWrap.classList.remove('d-none');
-                }
-                if (captureBtn) {
-                    captureBtn.classList.remove('d-none');
-                }
-                if (closeCamBtn) {
-                    closeCamBtn.classList.remove('d-none');
-                }
-                setStatus('Point the camera at the receipt, then capture.');
-            } catch (err) {
-                setStatus('Camera is not available. Choose a photo instead.', true);
-            }
-        });
+        cameraBtn.addEventListener('click', startCamera);
     } else if (cameraBtn) {
         cameraBtn.addEventListener('click', function () {
             if (fileInput) {
@@ -313,7 +325,25 @@
             }
         });
     }
-
+    if (calibrateBtn) {
+        calibrateBtn.addEventListener('click', function () {
+            calibrateCamera();
+        });
+    }
+    if (torchBtn) {
+        torchBtn.addEventListener('click', async function () {
+            var track = videoTrack();
+            if (!track) {
+                return;
+            }
+            torchOn = !torchOn;
+            try {
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+            } catch (e) {
+                torchOn = false;
+            }
+        });
+    }
     if (captureBtn && video) {
         captureBtn.addEventListener('click', async function () {
             var canvas = document.createElement('canvas');

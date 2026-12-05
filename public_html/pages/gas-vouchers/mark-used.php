@@ -52,9 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWith($formUrl, 'danger', 'Enter a valid date of use that is not in the future.');
     }
 
+    $amount = post('actual_amount', '');
     $literError = gasVoucherValidateActualLiters($voucher, $liters);
     if ($literError) {
         redirectWith($formUrl, 'danger', $literError);
+    }
+    $amountError = gasVoucherValidateActualAmount($amount);
+    if ($amountError) {
+        redirectWith($formUrl, 'danger', $amountError);
     }
 
     if (empty($_FILES['receipt']['tmp_name']) || ($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -71,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     db()->update('gas_vouchers', [
         'date_withdrawn' => $withdrawn,
         'actual_liters' => round((float) $liters, 2),
+        'actual_amount' => round((float) $amount, 2),
         'receipt_path' => $path,
         'receipt_no' => $receiptNo,
         'gas_station' => $station,
@@ -82,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     auditLog('mark_used', 'gas_voucher', $voucherId, null, [
         'date_withdrawn' => $withdrawn,
         'actual_liters' => (float) $liters,
+        'actual_amount' => (float) $amount,
         'receipt_no' => $receiptNo,
         'gas_station' => $station,
         'verified_by' => userId(),
@@ -172,7 +179,6 @@ require_once INCLUDES_PATH . '/header.php';
 </div>
 
 <?php
-$pageScripts = '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
-    . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
+$pageScripts = gasVoucherReceiptOcrScripts();
 require_once INCLUDES_PATH . '/footer.php';
 ?>
