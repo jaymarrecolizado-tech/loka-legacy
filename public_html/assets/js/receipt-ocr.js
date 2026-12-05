@@ -166,7 +166,7 @@
     async function calibrateCamera() {
         var track = videoTrack();
         if (!track || !track.getCapabilities) {
-            setStatus('Camera is on. Fit the receipt in the white box.');
+            setStatus('Camera is on. Fill the box with the whole receipt.');
             return;
         }
         setStatus('Calibrating focus and brightness…');
@@ -213,7 +213,7 @@
         if (torchBtn && caps.torch) {
             torchBtn.classList.remove('d-none');
         }
-        setStatus('Camera calibrated. Fit the receipt in the box; handwritten amount in the yellow band, then capture.');
+        setStatus('Camera calibrated. Fill the box with the whole receipt, then capture.');
     }
 
     async function runOcr(file) {
@@ -253,7 +253,7 @@
             fillFields(parsed);
             var found = ['receipt_no', 'amount', 'date', 'liters', 'gas_station'].filter(function (k) { return parsed[k]; });
             if (found.length) {
-                setStatus('Check the filled values, especially handwritten amount and red receipt number.');
+                setStatus('Check the filled values. Printed and handwritten text were read from the whole receipt.');
             } else {
                 setStatus('Could not read the numbers. Type them from the receipt.');
             }

@@ -10,7 +10,7 @@ $labelClass = !empty($compact) ? 'form-label small' : 'form-label';
 $btnSm = !empty($compact) ? ' btn-sm' : '';
 ?>
 <div class="js-receipt-ocr" data-max-bytes="1500000" data-stations="<?= e(json_encode(array_values($stations))) ?>">
-<p class="small text-muted">Open the camera and wait for calibration. Fit the printed receipt in the white box and the handwritten amount in the yellow band. The photo is compressed, then the app reads the red/bold receipt number, date, liters, station, and amount. Check every value before saving.</p>
+<p class="small text-muted">Open the camera and wait for calibration, then fill the frame with the whole receipt. The app scans printed and handwritten text wherever it appears (station layouts differ). Check every filled value before saving.</p>
 <div class="mb-3">
     <label class="<?= e($labelClass) ?>">Receipt photo <span class="text-danger">*</span></label>
     <div class="d-flex flex-wrap gap-2 mb-2">
@@ -30,9 +30,8 @@ $btnSm = !empty($compact) ? ' btn-sm' : '';
     </div>
     <div class="d-none mb-2 bg-dark rounded overflow-hidden position-relative" data-receipt-camera-wrap>
         <video data-receipt-video class="w-100" playsinline autoplay muted style="max-height: 20rem; object-fit: cover;"></video>
-        <div style="position:absolute;inset:7%;border:2px dashed rgba(255,255,255,.9);border-radius:8px;pointer-events:none;"></div>
-        <div style="position:absolute;left:10%;right:10%;bottom:16%;height:20%;border:2px solid #ffc107;pointer-events:none;"></div>
-        <div class="position-absolute bottom-0 start-0 end-0 text-center text-white small pb-1" style="text-shadow:0 1px 2px #000;pointer-events:none;">White box: whole receipt. Yellow band: handwritten amount.</div>
+        <div style="position:absolute;inset:6%;border:2px dashed rgba(255,255,255,.9);border-radius:8px;pointer-events:none;"></div>
+        <div class="position-absolute bottom-0 start-0 end-0 text-center text-white small pb-1" style="text-shadow:0 1px 2px #000;pointer-events:none;">Fill the box with the whole receipt. Printed and handwritten details are read from anywhere on it.</div>
     </div>
     <img data-receipt-preview alt="Receipt preview" class="img-fluid rounded border mb-2 d-none" style="max-height: 12rem;">
     <input type="file" name="receipt" class="form-control<?= e($sm) ?>" required

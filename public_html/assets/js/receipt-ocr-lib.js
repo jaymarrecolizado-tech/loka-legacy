@@ -159,6 +159,8 @@ window.LokaReceiptOcr = (function () {
             isDark = (r + g + b) / 3 < 145;
             if (mode === 'red') {
                 v = (isRed || (r + g + b) / 3 < 85) ? 0 : 255;
+            } else if (mode === 'hand') {
+                v = (isRed || isBlue || (r + g + b) / 3 < 165) ? 0 : 255;
             } else {
                 v = (isRed || isBlue || isDark) ? 0 : 255;
             }
@@ -197,6 +199,66 @@ window.LokaReceiptOcr = (function () {
         return c;
     }
 
+    function densestInkBands(src, maxBands) {
+        var inked = inkCanvas(src, 'all');
+        var w = inked.width;
+        var h = inked.height;
+        var d = inked.getContext('2d').getImageData(0, 0, w, h).data;
+        var density = [];
+        var y, x, black, i, thresh;
+        for (y = 0; y < h; y++) {
+            black = 0;
+            for (x = 0; x < w; x += 3) {
+                i = (y * w + x) * 4;
+                if (d[i] < 50) {
+                    black++;
+                }
+            }
+            density[y] = black;
+        }
+        thresh = 0;
+        for (y = 0; y < h; y++) {
+            thresh += density[y];
+        }
+        thresh = (thresh / Math.max(h, 1)) * 0.5;
+        var ranges = [];
+        var start = -1;
+        for (y = 0; y < h; y++) {
+            if (density[y] > thresh) {
+                if (start < 0) {
+                    start = y;
+                }
+            } else if (start >= 0) {
+                if (y - start >= 10) {
+                    ranges.push({ y0: Math.max(0, start - 8), y1: Math.min(h, y + 8) });
+                }
+                start = -1;
+            }
+        }
+        if (start >= 0 && h - start >= 10) {
+            ranges.push({ y0: Math.max(0, start - 8), y1: h });
+        }
+        var merged = [];
+        ranges.forEach(function (r) {
+            var last = merged[merged.length - 1];
+            if (last && r.y0 <= last.y1 + 10) {
+                last.y1 = Math.max(last.y1, r.y1);
+            } else {
+                merged.push(r);
+            }
+        });
+        merged.forEach(function (r) {
+            r.score = 0;
+            for (y = r.y0; y < r.y1; y++) {
+                r.score += density[y];
+            }
+        });
+        merged.sort(function (a, b) { return b.score - a.score; });
+        return merged.slice(0, maxBands).map(function (r) {
+            return crop(src, r.y0 / h, r.y1 / h);
+        });
+    }
+
     function variantsFromImage(img) {
         var w = img.naturalWidth || img.width;
         var h = img.naturalHeight || img.height;
@@ -209,12 +271,16 @@ window.LokaReceiptOcr = (function () {
         ctx.drawImage(img, 0, 0, base.width, base.height);
         var ink = inkCanvas(base, 'all');
         var red = inkCanvas(base, 'red');
-        return [
-            { canvas: ink, label: 'print' },
-            { canvas: red, label: 'red numbers', digits: true, psm: '11' },
-            { canvas: thicken(crop(base, 0, 0.38)), label: 'top numbers', digits: true, psm: '6' },
-            { canvas: thicken(crop(base, 0.55, 1)), label: 'handwritten amount', digits: true, psm: '7' }
+        var hand = thicken(inkCanvas(base, 'hand'));
+        var passes = [
+            { canvas: ink, label: 'printed text', psm: '4' },
+            { canvas: red, label: 'red and bold numbers', digits: true, psm: '11' },
+            { canvas: hand, label: 'handwriting anywhere', digits: true, psm: '11' }
         ];
+        densestInkBands(base, 3).forEach(function (band, idx) {
+            passes.push({ canvas: thicken(band), label: 'text block ' + (idx + 1), digits: true, psm: '6' });
+        });
+        return passes;
     }
 
     function mergeParse(texts, knownStations) {
