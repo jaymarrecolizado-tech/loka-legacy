@@ -1,5 +1,5 @@
 <?php
-/** Pre-login splash: 3D van waits for a click, then drives, then sign-in. */
+/** Pre-login splash: 3/4 fleet van waits for a click, then drives to sign-in. */
 $next = $lokaSplashNext ?? (rtrim(APP_URL, '/') . '/?page=login&skip_splash=1');
 $dict = ASSETS_PATH . '/img/dict.png';
 $bp = ASSETS_PATH . '/img/bp_logo.png';
@@ -17,137 +17,42 @@ $bp = ASSETS_PATH . '/img/bp_logo.png';
   .scene {
     min-height: 100%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 14px; padding: 20px 12px 36px;
-    background: radial-gradient(ellipse 80% 50% at 50% 38%, rgba(20,70,170,.35), transparent 70%), linear-gradient(#081426, #050a14 72%);
+    gap: 12px; padding: 16px 12px 28px;
+    background: radial-gradient(ellipse 80% 50% at 50% 40%, rgba(20,70,170,.35), transparent 70%), linear-gradient(#081426, #050a14 72%);
   }
   .marks { display: flex; align-items: center; gap: 18px; }
   .marks img { height: 46px; width: auto; }
   h1 { font-family: Orbitron, sans-serif; font-size: clamp(20px, 4.4vw, 32px); letter-spacing: .2em; }
   h1 em { color: #3ee0ff; font-style: normal; }
   .stage {
-    width: min(920px, 100%); height: 340px;
-    perspective: 920px; perspective-origin: 50% 40%;
+    width: min(980px, 100%); height: 340px;
+    perspective: 1100px;
     position: relative; overflow: hidden;
   }
   .road {
-    position: absolute; left: -10%; right: -10%; bottom: 18px; height: 240px;
-    transform: rotateX(78deg);
-    background: linear-gradient(#1b2740, #0e1628);
-    box-shadow: 0 0 40px rgba(0,0,0,.35) inset;
-  }
-  .road::after {
-    content: "";
-    position: absolute; left: 0; right: 0; top: 48%;
-    height: 8px;
-    background: repeating-linear-gradient(90deg, #f5c518 0 28px, transparent 28px 52px);
+    position: absolute; left: 6%; right: 6%; bottom: 34px; height: 14px;
+    background: repeating-linear-gradient(90deg, #f5c518 0 26px, transparent 26px 48px);
+    border-radius: 8px; opacity: .9;
   }
   .rig {
-    --l: 250px; --h: 78px; --d: 118px;
-    position: absolute; left: 50%; top: 42%;
-    width: var(--l); height: var(--h);
-    margin-left: calc(var(--l) / -2); margin-top: calc(var(--h) / -2);
-    transform-style: preserve-3d;
-    transform: rotateX(-12deg) rotateY(34deg);
-    animation: idle 3.6s ease-in-out infinite;
+    position: absolute; inset: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    transform: rotateY(-16deg) rotateX(7deg);
+    transform-origin: 50% 80%;
+    animation: idle 3.2s ease-in-out infinite;
     cursor: pointer;
   }
-  .rig.drive { animation: driveOff 2.4s cubic-bezier(.18,.8,.22,1) forwards; }
-  .panel, .wheel, .glass {
-    position: absolute; left: 50%; top: 50%;
-    transform-style: preserve-3d;
-  }
-  .side {
-    width: var(--l); height: var(--h);
-    margin: calc(var(--h) / -2) 0 0 calc(var(--l) / -2);
-    background: linear-gradient(#f7fbff, #c9d5e8);
-    border: 1px solid #9aabc4;
-  }
-  .side.left { transform: rotateY(-90deg) translateZ(calc(var(--d) / 2)); }
-  .side.right {
-    transform: rotateY(90deg) translateZ(calc(var(--d) / 2));
-    background:
-      linear-gradient(#0b3a82, #0b3a82) 0 58%/100% 18px no-repeat,
-      linear-gradient(#f5c518, #f5c518) 0 76%/100% 4px no-repeat,
-      linear-gradient(#f7fbff, #c9d5e8);
-  }
-  .side.left {
-    background:
-      linear-gradient(#0b3a82, #0b3a82) 0 58%/100% 18px no-repeat,
-      linear-gradient(#f5c518, #f5c518) 0 76%/100% 4px no-repeat,
-      linear-gradient(#f7fbff, #c9d5e8);
-  }
-  .brand {
-    position: absolute; left: 0; right: 0; top: 56%;
-    text-align: center; font-family: Orbitron, sans-serif;
-    font-size: 13px; font-weight: 700; color: #e8f7ff; letter-spacing: .12em;
-    pointer-events: none;
-  }
-  .front, .rear {
-    width: var(--d); height: var(--h);
-    margin: calc(var(--h) / -2) 0 0 calc(var(--d) / -2);
-  }
-  .front {
-    transform: translateZ(calc(var(--l) / 2));
-    background: linear-gradient(#eef4ff, #b7c4d8);
-    border: 1px solid #9aabc4;
-  }
-  .rear {
-    transform: rotateY(180deg) translateZ(calc(var(--l) / 2));
-    background: linear-gradient(#d5deec, #9eafc8);
-    border: 1px solid #9aabc4;
-  }
-  .top {
-    width: var(--d); height: var(--l);
-    margin: calc(var(--l) / -2) 0 0 calc(var(--d) / -2);
-    transform: rotateX(90deg) translateZ(calc(var(--h) / 2));
-    background: linear-gradient(#ffffff, #d5deec);
-    border: 1px solid #9aabc4;
-  }
-  .bottom {
-    width: var(--d); height: var(--l);
-    margin: calc(var(--l) / -2) 0 0 calc(var(--d) / -2);
-    transform: rotateX(-90deg) translateZ(calc(var(--h) / 2));
-    background: #2a3548;
-  }
-  .glass {
-    width: calc(var(--d) - 16px); height: 28px;
-    margin: -36px 0 0 calc((var(--d) - 16px) / -2);
-    transform: translateZ(calc(var(--l) / 2 + 1px));
-    background: linear-gradient(#9fd7f2, #1a4d86);
-    border-radius: 3px 3px 0 0;
-  }
-  .lamp {
-    position: absolute; bottom: 14px; width: 18px; height: 10px; border-radius: 2px;
-    background: #ffe27a; box-shadow: 0 0 10px #ffe27a;
-  }
-  .lamp.a { left: 16px; } .lamp.b { right: 16px; }
-  .tail { position: absolute; top: 18px; width: 16px; height: 8px; background: #e23b3b; }
-  .tail.a { left: 14px; } .tail.b { right: 14px; }
-  .wheel-pos {
-    position: absolute; left: 50%; top: 50%;
-    width: 34px; height: 34px; margin: -17px 0 0 -17px;
-    transform-style: preserve-3d;
-  }
-  .wheel {
-    width: 34px; height: 34px; border-radius: 50%;
-    background: radial-gradient(circle at 40% 35%, #d0d6e0 0 8px, #222 9px 13px, #111 14px);
-    box-shadow: inset 0 0 0 3px #6f7c90;
-  }
-  .w1 { transform: translate3d(calc(var(--d) / 2 + 1px), 28px, 70px); }
-  .w2 { transform: translate3d(calc(var(--d) / -2 - 1px), 28px, 70px); }
-  .w3 { transform: translate3d(calc(var(--d) / 2 + 1px), 28px, -70px); }
-  .w4 { transform: translate3d(calc(var(--d) / -2 - 1px), 28px, -70px); }
-  .rig.drive .wheel { animation: spin .28s linear infinite; }
-  .hint { letter-spacing: .14em; color: #8ea0c4; font-size: 15px; }
+  .rig svg { width: min(620px, 92%); height: auto; filter: drop-shadow(0 22px 18px rgba(0,0,0,.45)); }
+  .rig.drive { animation: driveOff 2.3s cubic-bezier(.2,.75,.2,1) forwards; }
+  .hint { letter-spacing: .14em; color: #8ea0c4; font-size: 15px; min-height: 1.2em; }
   @keyframes idle {
-    0%, 100% { transform: rotateX(-12deg) rotateY(28deg); }
-    50% { transform: rotateX(-12deg) rotateY(40deg); }
+    0%, 100% { transform: rotateY(-18deg) rotateX(7deg); }
+    50% { transform: rotateY(-8deg) rotateX(7deg); }
   }
   @keyframes driveOff {
-    0% { transform: rotateX(-12deg) rotateY(34deg) translate3d(0,0,0); }
-    100% { transform: rotateX(-10deg) rotateY(16deg) translate3d(28vw, 8px, 36px); }
+    0% { transform: rotateY(-16deg) rotateX(7deg) translate3d(0,0,0); }
+    100% { transform: rotateY(6deg) rotateX(5deg) translate3d(42vw, 12px, 80px); }
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -159,20 +64,50 @@ $bp = ASSETS_PATH . '/img/bp_logo.png';
     <h1>LOKA <em>FLEET</em></h1>
     <div class="stage">
       <div class="road"></div>
-      <div class="rig" id="van" title="Tap the van to start" role="img" aria-label="3D LOKA fleet van">
-        <div class="panel side left"><div class="brand">LOKA FLEET</div></div>
-        <div class="panel side right"><div class="brand">LOKA FLEET</div></div>
-        <div class="panel top"></div>
-        <div class="panel bottom"></div>
-        <div class="panel rear"><span class="tail a"></span><span class="tail b"></span></div>
-        <div class="panel front">
-          <span class="lamp a"></span><span class="lamp b"></span>
-        </div>
-        <div class="glass"></div>
-        <div class="wheel-pos w1"><div class="wheel"></div></div>
-        <div class="wheel-pos w2"><div class="wheel"></div></div>
-        <div class="wheel-pos w3"><div class="wheel"></div></div>
-        <div class="wheel-pos w4"><div class="wheel"></div></div>
+      <div class="rig" id="van" title="Tap the van to start" role="img" aria-label="LOKA fleet van">
+        <svg viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="430" cy="368" rx="270" ry="22" fill="rgba(0,0,0,.38)"/>
+          <!-- far side -->
+          <path d="M210 210 L560 168 L690 198 L690 292 L560 318 L210 292 Z" fill="#b7c4d8"/>
+          <!-- roof -->
+          <path d="M250 168 C310 128 430 118 560 132 L690 168 L560 168 C430 154 320 160 250 188 Z" fill="#f7fbff"/>
+          <!-- near side body -->
+          <path d="M168 228 C176 186 214 168 268 158 L560 132 L560 318 C430 338 300 338 176 312 C160 304 160 250 168 228 Z" fill="#eef4ff" stroke="#9aabc4" stroke-width="2"/>
+          <!-- front clip -->
+          <path d="M560 132 L690 168 L718 214 L718 292 L690 318 L560 318 Z" fill="#d5deec" stroke="#9aabc4" stroke-width="2"/>
+          <!-- windshield -->
+          <path d="M572 148 L676 178 L676 228 L568 202 Z" fill="#5ea7d4"/>
+          <path d="M580 156 L668 182 L668 190 L578 166 Z" fill="#c9ecff" opacity=".55"/>
+          <!-- side windows -->
+          <path d="M292 168 L372 160 L372 204 L292 210 Z" fill="#5ea7d4"/>
+          <path d="M384 159 L464 151 L464 196 L384 203 Z" fill="#5ea7d4"/>
+          <path d="M476 150 L548 144 L548 190 L476 196 Z" fill="#5ea7d4"/>
+          <path d="M300 172 L364 166 L364 176 L300 181 Z" fill="#c9ecff" opacity=".45"/>
+          <!-- stripe -->
+          <path d="M176 248 L560 222 L560 246 L176 272 Z" fill="#0b3a82"/>
+          <path d="M176 272 L560 246 L560 254 L176 280 Z" fill="#f5c518"/>
+          <text transform="matrix(0.98, -0.08, 0.08, 0.98, 250, 258)" font-family="Orbitron, sans-serif" font-size="22" font-weight="700" fill="#e8f7ff">LOKA FLEET</text>
+          <path d="M188 282 L268 276 L268 300 L188 306 Z" fill="#0b1c3a"/>
+          <text transform="matrix(0.98, -0.08, 0.08, 0.98, 194, 298)" font-family="Orbitron, sans-serif" font-size="11" fill="#f5c518">DICT R2</text>
+          <!-- lights -->
+          <ellipse cx="702" cy="236" rx="16" ry="9" fill="#ffe27a"/>
+          <ellipse cx="678" cy="242" rx="10" ry="6" fill="#fff3b0"/>
+          <ellipse cx="198" cy="236" rx="8" ry="6" fill="#e23b3b"/>
+          <!-- door line / handle -->
+          <path d="M430 210 L430 312" stroke="#9aabc4" stroke-width="2" fill="none"/>
+          <rect x="438" y="250" width="22" height="7" rx="3" fill="#8a9bb3" transform="rotate(-6 438 250)"/>
+          <!-- wheels: near rear, near front, far front -->
+          <ellipse cx="268" cy="318" rx="46" ry="46" fill="#1a1d24"/>
+          <ellipse cx="268" cy="318" rx="44" ry="44" fill="none" stroke="#6f7c90" stroke-width="6"/>
+          <ellipse cx="268" cy="318" rx="16" ry="16" fill="#c5ccd8"/>
+          <ellipse cx="268" cy="318" rx="6" ry="6" fill="#6f7c90"/>
+          <ellipse cx="520" cy="322" rx="46" ry="46" fill="#1a1d24"/>
+          <ellipse cx="520" cy="322" rx="44" ry="44" fill="none" stroke="#6f7c90" stroke-width="6"/>
+          <ellipse cx="520" cy="322" rx="16" ry="16" fill="#c5ccd8"/>
+          <ellipse cx="520" cy="322" rx="6" ry="6" fill="#6f7c90"/>
+          <!-- bumper -->
+          <path d="M690 292 L718 292 L718 308 L688 318 Z" fill="#8a96aa"/>
+        </svg>
       </div>
     </div>
     <p class="hint" id="hint">Tap the van to start</p>
