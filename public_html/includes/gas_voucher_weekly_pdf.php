@@ -44,15 +44,6 @@ class LokaWeeklyReportPdf extends TCPDF
         $this->Cell($inner, 6, 'Department of Information and Communications Technology', 0, 2, 'C');
         $this->SetFont('times', '', 9);
         $this->Cell($inner, 4.5, 'Regional Office 02, 02 Bagay Road, San Gabriel, Tuguegarao City, Cagayan 3500', 0, 2, 'C');
-        $ruleY = 28.8;
-        $this->SetDrawColor(0, 51, 141);
-        $this->SetLineWidth(0.75);
-        $this->Line(8, $ruleY, $pageW - 8, $ruleY);
-        $this->SetLineWidth(0.22);
-        $this->Line(8, $ruleY + 1.35, $pageW - 8, $ruleY + 1.35);
-        $this->SetDrawColor(0, 0, 0);
-        $this->SetFillColor(255, 255, 255);
-        $this->SetLineWidth(0.2);
     }
 
     public function Footer(): void
@@ -107,17 +98,17 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->SetCreator('LOKA Fleet Management');
     $pdf->SetAuthor($preparedBy !== '' ? $preparedBy : 'LOKA');
     $pdf->SetTitle('Weekly Gas Voucher Utilization Report');
+    $pdf->setHeaderData('', 0, '', '', [0, 0, 0], [255, 255, 255]);
     $pdf->setHeaderMargin(3);
     $pdf->setFooterMargin(10);
-    $pdf->SetMargins(12, 34, 12);
+    $pdf->SetMargins(12, 32, 12);
     $pdf->SetAutoPageBreak(true, 16);
     $pdf->setCellHeightRatio(1.25);
     $pdf->AddPage();
 
-    $pdf->SetFillColor(0, 51, 141);
-    $pdf->SetTextColor(255, 255, 255);
+    $pdf->SetTextColor(0, 51, 141);
     $pdf->SetFont('helvetica', 'B', 13);
-    $pdf->Cell(0, 8, 'WEEKLY GAS VOUCHER UTILIZATION REPORT', 0, 1, 'C', true);
+    $pdf->Cell(0, 8, 'WEEKLY GAS VOUCHER UTILIZATION REPORT', 0, 1, 'C', false);
     $pdf->SetTextColor(0, 0, 0);
     $pdf->SetFont('helvetica', '', 9);
     $scope = !empty($data['is_week']) ? 'Sunday–Saturday week, Asia/Manila' : 'Custom range, Asia/Manila';
