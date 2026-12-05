@@ -143,7 +143,7 @@ require_once INCLUDES_PATH . '/header.php';
         <div class="d-flex flex-wrap gap-2">
             <?php if (canViewGasVoucherUsedReport()): ?>
             <a href="<?= APP_URL ?>/?page=gas-vouchers&action=used-report" class="btn btn-outline-secondary">
-                <i class="bi bi-clipboard-check me-1"></i>Used this week
+                <i class="bi bi-clipboard-check me-1"></i>Weekly report
             </a>
             <?php endif; ?>
             <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary">

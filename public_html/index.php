@@ -579,6 +579,10 @@ switch ($page) {
             require_once PAGES_PATH . '/gas-vouchers/mark-used.php';
         } elseif ($action === 'used-report') {
             require_once PAGES_PATH . '/gas-vouchers/used-report.php';
+        } elseif ($action === 'export-weekly-csv') {
+            require_once PAGES_PATH . '/gas-vouchers/export-weekly-csv.php';
+        } elseif ($action === 'export-weekly-pdf') {
+            require_once PAGES_PATH . '/gas-vouchers/export-weekly-pdf.php';
         } else {
             require_once PAGES_PATH . '/gas-vouchers/index.php';
         }

@@ -92,9 +92,9 @@ require_once INCLUDES_PATH . '/header.php';
                         <div class="mb-3">
                             <i class="bi bi-fuel-pump text-success fs-1"></i>
                         </div>
-                        <h5>Used Gas Vouchers</h5>
-                        <p class="text-muted mb-3">Sunday–Saturday week of returned receipts, actual liters, and who verified</p>
-                        <span class="badge bg-success">Weekly</span>
+                        <h5>Weekly Gas Voucher Report</h5>
+                        <p class="text-muted mb-3">Used, approved, and disapproved vouchers for the Sunday–Saturday week, with utilization KPIs. Export CSV/PDF or email the same report.</p>
+                        <span class="badge bg-success">CSV, PDF &amp; Email</span>
                     </div>
                 </div>
             </a>
