@@ -575,6 +575,10 @@ switch ($page) {
             require_once PAGES_PATH . '/gas-vouchers/cancel.php';
         } elseif ($action === 'update-payment') {
             require_once PAGES_PATH . '/gas-vouchers/update-payment.php';
+        } elseif ($action === 'mark-used') {
+            require_once PAGES_PATH . '/gas-vouchers/mark-used.php';
+        } elseif ($action === 'used-report') {
+            require_once PAGES_PATH . '/gas-vouchers/used-report.php';
         } else {
             require_once PAGES_PATH . '/gas-vouchers/index.php';
         }

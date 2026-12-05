@@ -47,41 +47,17 @@ $qtyDisplay = $voucher
         : (rtrim(rtrim(number_format((float) $voucher->quantity, 2, '.', ''), '0'), '.') . ' ' . $voucher->unit))
     : '';
 
-// Payment status: unpaid is the normal releasable state; paid/processed mean
-// the fuel was already released/claimed once — the station must not release
-// again. Cancelled payment also blocks a second release.
-$paymentStatus = $isValid ? (string) $voucher->payment_status : '';
-$paymentNotice = match ($paymentStatus) {
-    'paid' => [
+$alreadyUsed = $isValid && !empty($voucher->utilized_at);
+$paymentNotice = null;
+if ($alreadyUsed) {
+    $paymentNotice = [
         'level' => 'warning',
         'box' => 'bg-warning-subtle border-warning text-warning-emphasis',
         'icon' => 'bi-exclamation-triangle-fill',
-        'title' => 'Already Paid',
-        'text' => 'This voucher was already marked PAID. Do not release fuel again.',
-    ],
-    'processed' => [
-        'level' => 'warning',
-        'box' => 'bg-warning-subtle border-warning text-warning-emphasis',
-        'icon' => 'bi-exclamation-triangle-fill',
-        'title' => 'Already Processed',
-        'text' => 'This voucher was already marked PROCESSED. Do not release fuel again.',
-    ],
-    'cancelled' => [
-        'level' => 'danger',
-        'box' => 'bg-danger-subtle border-danger text-danger-emphasis',
-        'icon' => 'bi-x-octagon-fill',
-        'title' => 'Payment Cancelled',
-        'text' => 'Payment for this voucher was CANCELLED. Do not release fuel.',
-    ],
-    'unpaid' => [
-        'level' => 'success',
-        'box' => 'bg-success-subtle border-success text-success-emphasis',
-        'icon' => 'bi-check-circle',
-        'title' => 'Unpaid',
-        'text' => 'Fuel not yet released under this voucher.',
-    ],
-    default => null,
-};
+        'title' => 'Already used',
+        'text' => 'This voucher was already marked used after fuel was withdrawn. Do not release fuel again.',
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -118,7 +94,7 @@ $paymentNotice = match ($paymentStatus) {
             <div class="bg-white bg-opacity-25 rounded-circle p-2"><i class="bi bi-check-lg fs-4"></i></div>
             <div>
                 <h2 class="h5 fw-bold mb-0">AUTHENTIC</h2>
-                <p class="small mb-0 text-white-50">Approved for fuel / item release</p>
+                <p class="small mb-0 text-white-50"><?= $alreadyUsed ? 'Document is genuine, but fuel was already withdrawn.' : 'Approved for fuel / item release' ?></p>
             </div>
         </div>
 
@@ -182,11 +158,11 @@ $paymentNotice = match ($paymentStatus) {
 
         <div class="rounded-3 border p-3 small mb-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="text-muted">Payment status</span>
-                <?php if ($paymentNotice !== null): ?>
-                <span class="badge text-bg-<?= e($paymentNotice['level']) ?>"><?= e(ucfirst($paymentStatus)) ?></span>
+                <span class="text-muted">Used</span>
+                <?php if ($alreadyUsed): ?>
+                <span class="badge text-bg-warning">Already used</span>
                 <?php else: ?>
-                <span class="badge text-bg-secondary"><?= e(ucfirst($paymentStatus)) ?></span>
+                <span class="badge text-bg-success">Not yet used</span>
                 <?php endif; ?>
             </div>
             <div class="d-flex justify-content-between align-items-center mb-1">

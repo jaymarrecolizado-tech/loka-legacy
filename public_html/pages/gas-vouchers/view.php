@@ -3,6 +3,8 @@
  * LOKA - Gas Voucher View Page
  */
 
+require_once INCLUDES_PATH . '/gas_voucher_used.php';
+
 $voucherId = (int) get('id', 0);
 if (!$voucherId) {
     redirectWith('/?page=gas-vouchers', 'danger', 'Invalid voucher ID.');
@@ -17,7 +19,9 @@ $voucher = db()->fetch(
             req_reviewer.name AS requested_reviewer_name,
             req_approver.name AS requested_approver_name,
             budget_officer.name AS budget_officer_name,
-            req_budget.name AS requested_budget_officer_name
+            req_budget.name AS requested_budget_officer_name,
+            used_by.name AS utilized_by_name,
+            used_by.role AS utilized_by_role
      FROM gas_vouchers gv
      JOIN users u ON gv.requested_by_user_id = u.id
      LEFT JOIN users reviewer ON gv.reviewed_by = reviewer.id
@@ -27,6 +31,7 @@ $voucher = db()->fetch(
      LEFT JOIN users req_approver ON gv.requested_approver_id = req_approver.id
      LEFT JOIN users budget_officer ON gv.budget_reviewed_by = budget_officer.id
      LEFT JOIN users req_budget ON gv.requested_budget_officer_id = req_budget.id
+     LEFT JOIN users used_by ON gv.utilized_by = used_by.id
      WHERE gv.id = ? AND gv.deleted_at IS NULL",
     [$voucherId]
 );
@@ -121,6 +126,8 @@ require_once INCLUDES_PATH . '/header.php';
                 — Awaiting final approval by Chief, Admin. and Finance Division.
                 <?php elseif ($voucher->status === 'revision'): ?>
                 — Returned for revision. <?= $voucher->revision_reason ? 'Reason: ' . e($voucher->revision_reason) : 'Please correct and resubmit.' ?>
+                <?php elseif ($voucher->status === 'approved' && gasVoucherIsUsed($voucher)): ?>
+                — Marked used. Fuel already withdrawn. Verified by <?= e($voucher->utilized_by_name ?? 'staff') ?>.
                 <?php elseif ($voucher->status === 'approved'): ?>
                 — This voucher is authorized. Bearer may secure the fuel/items.
                 <?php elseif ($voucher->status === 'rejected'): ?>
@@ -387,36 +394,56 @@ require_once INCLUDES_PATH . '/header.php';
                     </div>
                 </div>
 
-                <!-- Payment Status -->
+                <!-- Used / receipt return -->
                 <div class="card mb-4">
                     <div class="card-header bg-white">
-                        <h3 class="card-title mb-0"><i class="bi bi-cash me-2"></i>Payment Status</h3>
+                        <h3 class="card-title mb-0"><i class="bi bi-fuel-pump me-2"></i>Used status</h3>
                     </div>
-                    <div class="card-body text-center">
-                        <?php
-                        $payColors = ['unpaid' => 'bg-warning text-dark', 'paid' => 'bg-success', 'cancelled' => 'bg-danger', 'processed' => 'bg-info'];
-                        $payColor = $payColors[$voucher->payment_status] ?? 'bg-secondary';
-                        ?>
-                        <span class="badge <?= $payColor ?> fs-5 px-3 py-1">
-                            <?= ucfirst($voucher->payment_status) ?>
-                        </span>
-                        <?php if ($voucher->date_withdrawn): ?>
-                        <div class="mt-2 small text-muted">Withdrawn: <?= e(date('M d, Y', strtotime($voucher->date_withdrawn))) ?></div>
+                    <div class="card-body">
+                        <?php if (gasVoucherIsUsed($voucher)): ?>
+                        <div class="text-center mb-3">
+                            <span class="badge bg-success fs-5 px-3 py-1">Used</span>
+                        </div>
+                        <div class="small text-muted mb-1">Date used</div>
+                        <div class="fw-semibold mb-2"><?= e($voucher->date_withdrawn ? date('M d, Y', strtotime($voucher->date_withdrawn)) : '—') ?></div>
+                        <div class="small text-muted mb-1">Actual liters</div>
+                        <div class="fw-semibold mb-2"><?= e($voucher->actual_liters !== null && $voucher->actual_liters !== '' ? number_format((float) $voucher->actual_liters, 2) . ' L' : '—') ?></div>
+                        <div class="small text-muted mb-1">Verified by</div>
+                        <div class="fw-semibold"><?= e($voucher->utilized_by_name ?? '—') ?></div>
+                        <div class="small text-muted"><?= e($voucher->utilized_by_role ?? '') ?>
+                            <?php if (!empty($voucher->utilized_at)): ?>
+                            · <?= e(date('M d, Y g:i A', strtotime($voucher->utilized_at))) ?>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!empty($voucher->receipt_path)): ?>
+                        <a class="btn btn-outline-secondary btn-sm mt-3 w-100" target="_blank"
+                           href="<?= APP_URL ?>/?page=file-view&file=<?= e(urlencode($voucher->receipt_path)) ?>">
+                            <i class="bi bi-receipt me-1"></i>View receipt
+                        </a>
+                        <?php endif; ?>
+                        <?php else: ?>
+                        <div class="text-center">
+                            <span class="badge bg-secondary fs-5 px-3 py-1">Not yet used</span>
+                            <p class="small text-muted mt-2 mb-0">After the station fills fuel, return one printed copy and the receipt to Motorpool or a department Approver.</p>
+                        </div>
                         <?php endif; ?>
                     </div>
-                    <?php if ((isAdmin() || isChiefAdminFinance()) && $voucher->status === 'approved'): ?>
+                    <?php if ($voucher->status === 'approved' && !gasVoucherIsUsed($voucher) && canMarkGasVoucherUsed()): ?>
                     <div class="card-footer">
-                        <form method="POST" action="<?= APP_URL ?>/?page=gas-vouchers&action=update-payment&id=<?= $voucher->id ?>">
+                        <form method="POST" action="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $voucher->id ?>" enctype="multipart/form-data">
                             <?= csrfField() ?>
-                            <div class="d-flex gap-2">
-                                <select name="payment_status" class="form-select form-select-sm flex-grow-1">
-                                    <option value="unpaid" <?= $voucher->payment_status === 'unpaid' ? 'selected' : '' ?>>Unpaid</option>
-                                    <option value="paid" <?= $voucher->payment_status === 'paid' ? 'selected' : '' ?>>Paid</option>
-                                    <option value="processed" <?= $voucher->payment_status === 'processed' ? 'selected' : '' ?>>Processed</option>
-                                    <option value="cancelled" <?= $voucher->payment_status === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
-                                </select>
-                                <button type="submit" class="btn btn-primary btn-sm">Update</button>
-                            </div>
+                            <label class="form-label small">Date used</label>
+                            <input type="date" name="date_withdrawn" class="form-control form-control-sm mb-2" required
+                                   max="<?= e(date('Y-m-d')) ?>" value="<?= e(date('Y-m-d')) ?>">
+                            <label class="form-label small">Actual liters <span class="text-danger">*</span></label>
+                            <input type="number" name="actual_liters" class="form-control form-control-sm mb-2" required
+                                   step="0.01" min="0.01" max="9999" placeholder="From the receipt">
+                            <label class="form-label small">Receipt photo or PDF <span class="text-danger">*</span></label>
+                            <input type="file" name="receipt" class="form-control form-control-sm mb-3" required
+                                   accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf">
+                            <button type="submit" class="btn btn-success w-100">
+                                <i class="bi bi-check2-circle me-1"></i>Mark as used
+                            </button>
                         </form>
                     </div>
                     <?php endif; ?>

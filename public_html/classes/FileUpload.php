@@ -10,6 +10,7 @@ class FileUpload
     private string $uploadDir;
     private int $maxFileSize = 5242880; // 5MB default
     private array $allowedTypes = [];
+    private array $allowedExtensions = [];
     private array $errors = [];
 
     /**
@@ -386,6 +387,23 @@ class FileUpload
         $handler->setAllowedTypes(['image/jpeg', 'image/png', 'image/gif']);
         $handler->setAllowedExtensions(['jpg', 'jpeg', 'png', 'gif']);
         $handler->setMaxFileSize(5242880); // 5MB
+        return $handler;
+    }
+
+    /**
+     * Receipt photo/PDF returned with a used gas voucher.
+     */
+    public static function createGasVoucherReceiptHandler(int $voucherId): self
+    {
+        $uploadDir = __DIR__ . '/../uploads/gas_voucher_receipts/' . $voucherId;
+        $handler = new self($uploadDir);
+        $handler->setAllowedTypes([
+            'image/jpeg',
+            'image/png',
+            'application/pdf',
+        ]);
+        $handler->setAllowedExtensions(['jpg', 'jpeg', 'png', 'pdf']);
+        $handler->setMaxFileSize(8 * 1024 * 1024);
         return $handler;
     }
 

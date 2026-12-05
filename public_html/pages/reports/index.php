@@ -84,6 +84,23 @@ require_once INCLUDES_PATH . '/header.php';
         </div>
         <?php endif; ?>
 
+        <?php if (canViewGasVoucherUsedReport()): ?>
+        <div class="col-lg-4 col-md-6">
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=used-report" class="text-decoration-none">
+                <div class="card h-100 report-card">
+                    <div class="card-body text-center py-5">
+                        <div class="mb-3">
+                            <i class="bi bi-fuel-pump text-success fs-1"></i>
+                        </div>
+                        <h5>Used Gas Vouchers</h5>
+                        <p class="text-muted mb-3">Sunday–Saturday week of returned receipts, actual liters, and who verified</p>
+                        <span class="badge bg-success">Weekly</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <?php endif; ?>
+
         <?php if (isAdmin()): ?>
         <!-- Admin Reports -->
         <div class="col-lg-4 col-md-6">

@@ -1,0 +1,71 @@
+<?php
+require_once dirname(__DIR__, 2) . '/public_html/config/constants.php';
+require_once dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_used.php';
+
+$failed = 0;
+function expect($label, $got, $want): void
+{
+    global $failed;
+    if ($got !== $want) {
+        fwrite(STDERR, "FAIL {$label}: got " . var_export($got, true) . " want " . var_export($want, true) . "\n");
+        $failed++;
+        return;
+    }
+    echo "ok {$label}\n";
+}
+
+expect('motorpool can mark used', canMarkGasVoucherUsed(ROLE_MOTORPOOL), true);
+expect('approver can mark used', canMarkGasVoucherUsed(ROLE_APPROVER), true);
+expect('admin can mark used', canMarkGasVoucherUsed(ROLE_ADMIN), true);
+expect('all father can mark used', canMarkGasVoucherUsed(ROLE_ALL_FATHER), true);
+expect('requester cannot mark used', canMarkGasVoucherUsed(ROLE_REQUESTER), false);
+expect('caf cannot mark used', canMarkGasVoucherUsed(ROLE_CHIEF_ADMIN_FINANCE), false);
+expect('guard cannot mark used', canMarkGasVoucherUsed(ROLE_GUARD), false);
+
+expect('caf can view used report', canViewGasVoucherUsedReport(ROLE_CHIEF_ADMIN_FINANCE), true);
+expect('approver can view used report', canViewGasVoucherUsedReport(ROLE_APPROVER), true);
+expect('requester cannot view used report', canViewGasVoucherUsedReport(ROLE_REQUESTER), false);
+
+$unused = (object) ['utilized_at' => null];
+$used = (object) ['utilized_at' => '2026-12-07 10:00:00'];
+expect('null utilized is not used', gasVoucherIsUsed($unused), false);
+expect('timestamp utilized is used', gasVoucherIsUsed($used), true);
+
+$full = (object) ['unit' => 'FULL TANK', 'quantity' => 0];
+$liters = (object) ['unit' => 'L', 'quantity' => 40];
+expect('full tank requires liters', gasVoucherRequiresActualLiters($full), true);
+expect('zero qty requires liters', gasVoucherRequiresActualLiters((object) ['unit' => 'L', 'quantity' => 0]), true);
+expect('full tank missing liters errors', gasVoucherValidateActualLiters($full, '') !== null, true);
+expect('full tank zero liters errors', gasVoucherValidateActualLiters($full, '0') !== null, true);
+expect('full tank positive liters ok', gasVoucherValidateActualLiters($full, '42.5'), null);
+
+$week = gasVoucherWeekBounds('2026-12-09'); // Wednesday
+expect('week start is Sunday', $week['start'], '2026-12-06');
+expect('week end is Saturday', $week['end'], '2026-12-12');
+$sat = gasVoucherWeekBounds('2026-12-05');
+expect('saturday week start', $sat['start'], '2026-11-29');
+expect('saturday week end', $sat['end'], '2026-12-05');
+
+expect(
+    'weekly email includes motorpool approver caf',
+    gasVoucherWeeklyEmailRoles(),
+    [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_CHIEF_ADMIN_FINANCE, ROLE_OIC_CHIEF_ADMIN_FINANCE]
+);
+
+$create = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/view.php');
+$verify = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/public/verify-voucher.php');
+$index = file_get_contents(dirname(__DIR__, 2) . '/public_html/index.php');
+$pay = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/update-payment.php');
+
+expect('view has mark as used', str_contains($create, 'Mark as used'), true);
+expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
+expect('verify uses already used', str_contains($verify, 'Already used'), true);
+expect('index routes mark-used', str_contains($index, "action === 'mark-used'"), true);
+expect('index routes used-report', str_contains($index, "action === 'used-report'"), true);
+expect('update-payment file still exists for old data', str_contains($pay, 'payment_status'), true);
+
+if ($failed > 0) {
+    fwrite(STDERR, "{$failed} failed\n");
+    exit(1);
+}
+echo "all passed\n";

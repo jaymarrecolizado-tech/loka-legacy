@@ -115,6 +115,23 @@ try {
         exit;
     }
 
+    if ($action === 'gas-weekly') {
+        if (!is_file(BASE_PATH . '/cron/process_gas_voucher_weekly.php')) {
+            http_response_code(500);
+            echo "process_gas_voucher_weekly.php unavailable\n";
+            exit;
+        }
+        require_once BASE_PATH . '/cron/process_gas_voucher_weekly.php';
+        if (!function_exists('processGasVoucherWeeklyReport')) {
+            http_response_code(500);
+            echo "processGasVoucherWeeklyReport() unavailable\n";
+            exit;
+        }
+        $r = processGasVoucherWeeklyReport();
+        echo date('c') . " GAS-WEEKLY queued={$r['queued']} skipped={$r['skipped']}\n";
+        exit;
+    }
+
     if ($action === 'trips') {
         if (!is_file(BASE_PATH . '/cron/process_trip_confirmations.php')) {
             http_response_code(500);

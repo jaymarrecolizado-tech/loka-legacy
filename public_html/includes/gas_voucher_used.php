@@ -1,0 +1,121 @@
+<?php
+/**
+ * Mark-as-used helpers for gas vouchers (receipt return, no OCR).
+ */
+
+function gasVoucherIsUsed(object $voucher): bool
+{
+    return !empty($voucher->utilized_at);
+}
+
+function canMarkGasVoucherUsed(?string $role = null): bool
+{
+    $role = $role ?? (function_exists('effectiveUserRole') ? effectiveUserRole() : '');
+    return in_array($role, [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_ADMIN, ROLE_ALL_FATHER], true);
+}
+
+function canViewGasVoucherUsedReport(?string $role = null): bool
+{
+    $role = $role ?? (function_exists('effectiveUserRole') ? effectiveUserRole() : '');
+    return in_array($role, [
+        ROLE_MOTORPOOL,
+        ROLE_APPROVER,
+        ROLE_ADMIN,
+        ROLE_ALL_FATHER,
+        ROLE_CHIEF_ADMIN_FINANCE,
+        ROLE_OIC_CHIEF_ADMIN_FINANCE,
+    ], true);
+}
+
+function gasVoucherUsedVerifierRoles(): array
+{
+    return [ROLE_MOTORPOOL, ROLE_APPROVER, ROLE_ADMIN, ROLE_ALL_FATHER];
+}
+
+function gasVoucherWeeklyEmailRoles(): array
+{
+    return [
+        ROLE_MOTORPOOL,
+        ROLE_APPROVER,
+        ROLE_CHIEF_ADMIN_FINANCE,
+        ROLE_OIC_CHIEF_ADMIN_FINANCE,
+    ];
+}
+
+/**
+ * Week is Sunday through Saturday in Asia/Manila.
+ *
+ * @return array{start:string,end:string}
+ */
+function gasVoucherWeekBounds(?string $forDate = null): array
+{
+    $tz = new DateTimeZone('Asia/Manila');
+    $d = new DateTimeImmutable($forDate ?: 'now', $tz);
+    $dow = (int) $d->format('w');
+    $start = $d->modify('-' . $dow . ' days')->setTime(0, 0, 0);
+    $end = $start->modify('+6 days')->setTime(23, 59, 59);
+    return [
+        'start' => $start->format('Y-m-d'),
+        'end' => $end->format('Y-m-d'),
+    ];
+}
+
+function gasVoucherRequiresActualLiters(object $voucher): bool
+{
+    $unit = strtoupper(trim((string) ($voucher->unit ?? '')));
+    return $unit === 'FULL TANK' || (float) ($voucher->quantity ?? 0) <= 0;
+}
+
+function gasVoucherValidateActualLiters(object $voucher, $liters): ?string
+{
+    if ($liters === '' || $liters === null) {
+        return gasVoucherRequiresActualLiters($voucher)
+            ? 'Actual liters from the receipt are required for a full tank.'
+            : 'Actual liters from the receipt are required.';
+    }
+    if (!is_numeric($liters) || (float) $liters <= 0) {
+        return 'Enter actual liters greater than zero, as shown on the receipt.';
+    }
+    if ((float) $liters > 9999) {
+        return 'Actual liters look too high. Check the receipt.';
+    }
+    return null;
+}
+
+function gasVoucherUsedSettings(): object
+{
+    $row = db()->fetch('SELECT * FROM gas_voucher_used_settings WHERE id = 1');
+    if ($row) {
+        return $row;
+    }
+    return (object) ['id' => 1, 'auto_saturday' => 1];
+}
+
+function gasVoucherUsedReportRows(string $start, string $end): array
+{
+    return db()->fetchAll(
+        "SELECT gv.id, gv.voucher_no, gv.vehicle_plate, gv.driver_name, gv.gas_station,
+                gv.fuel_type, gv.unit, gv.quantity, gv.actual_liters, gv.date_withdrawn,
+                gv.utilized_at, gv.receipt_path, gv.fund_source, gv.purpose,
+                verifier.name AS verified_by_name, verifier.role AS verified_by_role
+         FROM gas_vouchers gv
+         LEFT JOIN users verifier ON gv.utilized_by = verifier.id
+         WHERE gv.deleted_at IS NULL
+           AND gv.utilized_at IS NOT NULL
+           AND gv.date_withdrawn BETWEEN ? AND ?
+         ORDER BY gv.date_withdrawn ASC, gv.voucher_no ASC",
+        [$start, $end]
+    );
+}
+
+function gasVoucherWeeklyRecipientUsers(): array
+{
+    $roles = gasVoucherWeeklyEmailRoles();
+    $ph = implode(',', array_fill(0, count($roles), '?'));
+    return db()->fetchAll(
+        "SELECT id, name, email, role FROM users
+         WHERE role IN ({$ph}) AND status = 'active' AND deleted_at IS NULL
+           AND email IS NOT NULL AND email <> ''",
+        $roles
+    );
+}

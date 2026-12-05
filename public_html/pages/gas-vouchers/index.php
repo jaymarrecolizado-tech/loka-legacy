@@ -131,9 +131,16 @@ require_once INCLUDES_PATH . '/header.php';
                 <span>Gas Vouchers</span>
             </div>
         </div>
-        <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary">
-            <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if (canViewGasVoucherUsedReport()): ?>
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=used-report" class="btn btn-outline-secondary">
+                <i class="bi bi-clipboard-check me-1"></i>Used this week
+            </a>
+            <?php endif; ?>
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
+            </a>
+        </div>
     </div>
 
     <!-- Summary Cards -->
@@ -265,6 +272,9 @@ require_once INCLUDES_PATH . '/header.php';
                             </td>
                             <td>
                                 <?= gasVoucherStatusBadge($v->status) ?>
+                                <?php if (!empty($v->utilized_at)): ?>
+                                <div class="small"><span class="badge bg-success">Used</span></div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
