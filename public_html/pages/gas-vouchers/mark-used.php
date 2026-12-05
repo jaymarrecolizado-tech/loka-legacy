@@ -41,13 +41,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $withdrawn = trim((string) post('date_withdrawn', date('Y-m-d')));
     $liters = post('actual_liters', '');
     $receiptNo = gasVoucherSanitizeReceiptNo((string) post('receipt_no', ''));
-    $station = function_exists('postSafe') ? trim(postSafe('gas_station', '', 150)) : trim((string) post('gas_station', ''));
+    $station = trim((string) ($voucher->gas_station ?? ''));
     $today = date('Y-m-d');
     if ($receiptNo === '') {
         redirectWith($formUrl, 'danger', 'Enter the receipt number from the returned receipt.');
     }
     if ($station === '') {
-        redirectWith($formUrl, 'danger', 'Enter the gasoline station shown on the receipt.');
+        redirectWith($formUrl, 'danger', 'This voucher has no gasoline station. Edit the voucher first.');
     }
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $withdrawn) || $withdrawn > $today) {
         redirectWith($formUrl, 'danger', 'Enter a valid date of use that is not in the future.');

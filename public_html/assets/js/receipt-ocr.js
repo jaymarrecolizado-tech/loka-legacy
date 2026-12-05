@@ -25,7 +25,7 @@
     var dateInput = form.querySelector('input[name="date_withdrawn"]');
     var litersInput = form.querySelector('input[name="actual_liters"]');
     var amountInput = form.querySelector('input[name="actual_amount"]');
-    var stationInput = form.querySelector('input[name="gas_station"]');
+    var stationInput = form.querySelector('input[name="gas_station"]:not([type="hidden"]):not([disabled]):not([readonly])');
     var knownStations = [];
     var stream = null;
     var torchOn = false;
@@ -139,7 +139,7 @@
         if (parsed.amount && amountInput) {
             amountInput.value = String(parsed.amount);
         }
-        if (parsed.gas_station && stationInput) {
+        if (parsed.gas_station && stationInput && !stationInput.disabled && !stationInput.readOnly) {
             stationInput.value = parsed.gas_station;
         }
     }

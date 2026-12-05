@@ -48,6 +48,7 @@ $fields = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouche
 expectOcr('csp allows tesseract workers', str_contains($csp, 'worker-src') && str_contains($csp, 'wasm-unsafe-eval'), true);
 expectOcr('mark-used loads tesseract and lib', str_contains($mark, 'gasVoucherReceiptOcrScripts'), true);
 expectOcr('form has camera calibrate amount', str_contains($fields, 'Calibrate') && str_contains($fields, 'actual_amount'), true);
+expectOcr('ocr does not overwrite a locked station', str_contains($js, 'not([type="hidden"])') && str_contains($js, 'not([disabled])'), true);
 expectOcr('form does not assume a yellow amount band', str_contains($fields, 'Yellow band'), false);
 expectOcr('js calibrates camera', str_contains($js, 'calibrateCamera') && str_contains($js, 'getUserMedia'), true);
 expectOcr('js fills amount', str_contains($js, 'actual_amount'), true);
