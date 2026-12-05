@@ -177,10 +177,11 @@ if (!defined('CURLOPT_CONNECTTIMEOUT')) {
 }
 require_once dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf.php';
 $srcPdf = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf.php');
-expectWeekly('pdf letterhead uses dict logo', str_contains($srcPdf, 'dict_logo'), true);
+expectWeekly('pdf letterhead uses official dict seal', str_contains($srcPdf, "LogoFile('dict')"), true);
 expectWeekly('pdf letterhead uses bagong pilipinas logo', str_contains($srcPdf, 'bp_logo'), true);
-expectWeekly('pdf letterhead uses times agency text', str_contains($srcPdf, "SetFont('times', 'B', 12)"), true);
-expectWeekly('pdf letterhead has navy bar', str_contains($srcPdf, 'Rect(0, 32.6, $pageW, 2.2, \'F\')'), true);
+expectWeekly('pdf letterhead uses times agency text', str_contains($srcPdf, "SetFont('times', 'B', 13)"), true);
+expectWeekly('pdf letterhead has full-width navy bar', str_contains($srcPdf, 'Rect(0, $ruleY + 3.4, $pageW, 3.6, \'F\')'), true);
+expectWeekly('pdf purpose is left aligned', str_contains($srcPdf, "'L'") && !str_contains($srcPdf, "'J'"), true);
 $srcCharts = file_get_contents(dirname(__DIR__, 2) . '/public_html/includes/gas_voucher_weekly_pdf_charts.php');
 expectWeekly('pdf figure has support table', str_contains($srcCharts, 'function gasVoucherWeeklyPdfSupportTable'), true);
 expectWeekly('pdf figure block pairs chart and table', str_contains($srcCharts, 'function gasVoucherWeeklyPdfFigureBlock'), true);
@@ -190,6 +191,7 @@ $topItems = gasVoucherWeeklyPdfTopItems([
 expectWeekly('top items keeps six plus others', count($topItems), 7);
 expectWeekly('others sums remainder', $topItems[6]['label'] === 'Others' && $topItems[6]['value'] === 7, true);
 $imgDir = dirname(__DIR__, 2) . '/public_html/assets/img/';
+expectWeekly('official seal files exist', is_file($imgDir . 'dict.png') || is_file($imgDir . 'dict.jpg'), true);
 expectWeekly('logo files exist', (is_file($imgDir . 'dict_logo.png') || is_file($imgDir . 'dict_logo.jpg')) && (is_file($imgDir . 'bp_logo.png') || is_file($imgDir . 'bp_logo.jpg')), true);
 
 $narrative = gasVoucherWeeklyPdfNarrative($fake);

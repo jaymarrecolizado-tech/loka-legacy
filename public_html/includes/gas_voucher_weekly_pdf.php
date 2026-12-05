@@ -9,10 +9,11 @@ require_once dirname(__DIR__) . '/vendor/tecnickcom/tcpdf/tcpdf.php';
 
 function gasVoucherWeeklyPdfLogoFile(string $stem): ?string
 {
-    $png = BASE_PATH . '/assets/img/' . $stem . '.png';
-    $jpg = BASE_PATH . '/assets/img/' . $stem . '.jpg';
+    $dir = rtrim((string) BASE_PATH, '/') . '/assets/img/';
+    $png = $dir . $stem . '.png';
+    $jpg = $dir . $stem . '.jpg';
     $canPngAlpha = extension_loaded('gd') || extension_loaded('imagick');
-    if (is_file($png) && $canPngAlpha) {
+    if ($canPngAlpha && is_file($png)) {
         return $png;
     }
     if (is_file($jpg)) {
@@ -26,29 +27,31 @@ class LokaWeeklyReportPdf extends TCPDF
     public function Header(): void
     {
         $pageW = $this->getPageWidth();
-        $dict = gasVoucherWeeklyPdfLogoFile('dict_logo');
+        $dict = gasVoucherWeeklyPdfLogoFile('dict') ?? gasVoucherWeeklyPdfLogoFile('dict_logo');
         $bp = gasVoucherWeeklyPdfLogoFile('bp_logo');
+        $logoH = 22;
         if ($dict !== null) {
-            $this->Image($dict, 8, 4, 26, 0, '', '', '', true, 150);
+            $this->Image($dict, 10, 5, 0, $logoH, '', '', '', true, 200);
         }
         if ($bp !== null) {
-            $this->Image($bp, $pageW - 36, 3.5, 0, 26, '', '', '', true, 150);
+            $this->Image($bp, $pageW - 38, 4, 0, $logoH + 2, '', '', '', true, 200);
         }
-        $inner = $pageW - 76;
-        $this->SetXY(38, 7);
+        $inner = $pageW - 80;
+        $this->SetXY(40, 6.5);
+        $this->SetFont('times', '', 10);
+        $this->Cell($inner, 4.5, 'Republic of the Philippines', 0, 2, 'C');
+        $this->SetFont('times', 'B', 13);
+        $this->Cell($inner, 6, 'Department of Information and Communications Technology', 0, 2, 'C');
         $this->SetFont('times', '', 9);
-        $this->Cell($inner, 4, 'Republic of the Philippines', 0, 2, 'C');
-        $this->SetFont('times', 'B', 12);
-        $this->Cell($inner, 5.5, 'Department of Information and Communications Technology', 0, 2, 'C');
-        $this->SetFont('times', '', 8);
-        $this->Cell($inner, 4, 'Regional Office 02, 02 Bagay Road, San Gabriel, Tuguegarao City, Cagayan 3500', 0, 2, 'C');
+        $this->Cell($inner, 4.5, 'Regional Office 02, 02 Bagay Road, San Gabriel, Tuguegarao City, Cagayan 3500', 0, 2, 'C');
+        $ruleY = 28.8;
         $this->SetDrawColor(0, 51, 141);
-        $this->SetLineWidth(0.7);
-        $this->Line(0, 30.4, $pageW, 30.4);
+        $this->SetLineWidth(0.75);
+        $this->Line(8, $ruleY, $pageW - 8, $ruleY);
         $this->SetLineWidth(0.22);
-        $this->Line(0, 31.7, $pageW, 31.7);
+        $this->Line(8, $ruleY + 1.35, $pageW - 8, $ruleY + 1.35);
         $this->SetFillColor(0, 82, 180);
-        $this->Rect(0, 32.6, $pageW, 2.2, 'F');
+        $this->Rect(0, $ruleY + 3.4, $pageW, 3.6, 'F');
         $this->SetDrawColor(0, 0, 0);
         $this->SetFillColor(255, 255, 255);
         $this->SetLineWidth(0.2);
@@ -106,10 +109,11 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->SetCreator('LOKA Fleet Management');
     $pdf->SetAuthor($preparedBy !== '' ? $preparedBy : 'LOKA');
     $pdf->SetTitle('Weekly Gas Voucher Utilization Report');
-    $pdf->setHeaderMargin(4);
+    $pdf->setHeaderMargin(3);
     $pdf->setFooterMargin(10);
-    $pdf->SetMargins(12, 38, 12);
+    $pdf->SetMargins(12, 40, 12);
     $pdf->SetAutoPageBreak(true, 16);
+    $pdf->setCellHeightRatio(1.25);
     $pdf->AddPage();
 
     $pdf->SetFillColor(0, 51, 141);
@@ -131,7 +135,16 @@ function gasVoucherWeeklyRenderPdf(array $data, array $range, string $preparedBy
     $pdf->MultiCell(
         0,
         4,
-        'This report presents gas voucher utilization of DICT Regional Office II for management review by the Motor Pool and Chief Administrative and Finance. Dates follow Asia/Manila. Utilization is the share of vouchers approved in this period that have already been marked used. Unused backlog is the live count of all approved vouchers not yet used.',
+        'This report presents gas voucher utilization of DICT Regional Office II for management review by the Motor Pool and Chief Administrative and Finance. Dates follow Asia/Manila.',
+        0,
+        'L',
+        false,
+        1
+    );
+    $pdf->MultiCell(
+        0,
+        4,
+        'Utilization is the share of vouchers approved in this period that have already been marked used. Unused backlog is the live count of all approved vouchers not yet used.',
         0,
         'L',
         false,
