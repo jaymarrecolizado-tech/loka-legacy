@@ -31,6 +31,36 @@ function gasVoucherCanShowMarkUsedAction(object $voucher, ?string $role = null):
         && !gasVoucherIsUsed($voucher);
 }
 
+function canEditUsedGasVoucher(?string $role = null): bool
+{
+    if ($role === null) {
+        if (function_exists('isAdmin') && isAdmin()) {
+            return true;
+        }
+        if (function_exists('isAllFather') && isAllFather()) {
+            return true;
+        }
+        $role = function_exists('effectiveUserRole') ? effectiveUserRole() : '';
+    }
+    return in_array($role, [ROLE_ADMIN, ROLE_ALL_FATHER], true);
+}
+
+function gasVoucherCanShowEditAction(object $voucher, ?string $role = null, $actorId = null): bool
+{
+    if (gasVoucherIsUsed($voucher) && canEditUsedGasVoucher($role)) {
+        return true;
+    }
+    $status = (string) ($voucher->status ?? '');
+    if (!in_array($status, ['draft', 'revision'], true)) {
+        return false;
+    }
+    if ($role === null && function_exists('isAdmin') && isAdmin()) {
+        return true;
+    }
+    $actorId = $actorId ?? (function_exists('userId') ? userId() : 0);
+    return (int) ($voucher->requested_by_user_id ?? 0) === (int) $actorId;
+}
+
 function canViewGasVoucherUsedReport(?string $role = null): bool
 {
     $role = $role ?? (function_exists('effectiveUserRole') ? effectiveUserRole() : '');

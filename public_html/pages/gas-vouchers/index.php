@@ -311,7 +311,7 @@ require_once INCLUDES_PATH . '/header.php';
                                        class="btn btn-sm btn btn-light text-primary" title="View">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <?php if (in_array($v->status, ['draft', 'revision'], true) && ($v->requested_by_user_id == userId() || isAdmin())): ?>
+                                    <?php if (gasVoucherCanShowEditAction($v)): ?>
                                     <a href="<?= APP_URL ?>/?page=gas-vouchers&action=edit&id=<?= $v->id ?>"
                                        class="btn btn-sm btn btn-light" title="Edit">
                                         <i class="bi bi-pencil"></i>

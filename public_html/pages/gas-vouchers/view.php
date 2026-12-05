@@ -109,6 +109,8 @@ require_once INCLUDES_PATH . '/header.php';
                     $canEditView = true;
                 } elseif ($voucher->status === 'pending_budget' && isBudgetOfficer()) {
                     $canEditView = true;
+                } elseif (gasVoucherIsUsed($voucher) && canEditUsedGasVoucher()) {
+                    $canEditView = true;
                 }
                 if ($canEditView):
                 ?>
@@ -437,6 +439,16 @@ require_once INCLUDES_PATH . '/header.php';
                         <a class="btn btn-outline-secondary btn-sm mt-3 w-100" target="_blank"
                            href="<?= APP_URL ?>/?page=file-view&file=<?= e(urlencode($voucher->receipt_path)) ?>">
                             <i class="bi bi-receipt me-1"></i>View receipt
+                        </a>
+                        <?php endif; ?>
+                        <?php if (canEditUsedGasVoucher()): ?>
+                        <a class="btn btn-outline-primary btn-sm mt-2 w-100"
+                           href="<?= APP_URL ?>/?page=gas-vouchers&action=edit&id=<?= (int) $voucher->id ?>">
+                            <i class="bi bi-pencil me-1"></i>Edit used voucher
+                        </a>
+                        <a class="btn btn-outline-secondary btn-sm mt-2 w-100"
+                           href="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $voucher->id ?>">
+                            <i class="bi bi-receipt me-1"></i>Correct receipt details
                         </a>
                         <?php endif; ?>
                         <?php else: ?>

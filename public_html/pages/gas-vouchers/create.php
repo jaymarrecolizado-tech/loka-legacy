@@ -11,6 +11,7 @@ if (!canAccessGasVouchers()) {
 $isEdit  = (get('action') === 'edit');
 $voucherId = (int) get('id', 0);
 $voucher = null;
+$isUsedEdit = false;
 $errors  = [];
 // Plan #34 — step the first validation error belongs to (1 Voucher details,
 // 2 Vehicle & driver, 3 Fuel & articles, 4 Fund & purpose). Drives the
@@ -48,6 +49,7 @@ if ($isEdit) {
         redirectWith('/?page=gas-vouchers', 'danger', 'Voucher not found.');
     }
     // Owner/Admin: draft or revision. Officers: pending_review / pending_budget / pending_approval.
+    // Super admin / All Father may still correct a voucher after it is marked used.
     $canEdit = false;
     $isOwner = ((int) $voucher->requested_by_user_id === (int) userId()) || isAdmin();
     if (in_array($voucher->status, ['draft', 'revision'], true) && $isOwner) {
@@ -55,6 +57,8 @@ if ($isEdit) {
     } elseif (in_array($voucher->status, ['pending_review', 'pending_approval'], true)) {
         if (isApprover() || isMotorpool() || isAdmin() || isChiefAdminFinance()) $canEdit = true;
     } elseif ($voucher->status === 'pending_budget' && isBudgetOfficer()) {
+        $canEdit = true;
+    } elseif (gasVoucherIsUsed($voucher) && canEditUsedGasVoucher()) {
         $canEdit = true;
     }
 
@@ -65,7 +69,8 @@ if ($isEdit) {
             redirectWith('/?page=gas-vouchers', 'danger', 'Access denied.');
         }
     }
-    $pageTitle = 'Edit Gas Voucher';
+    $isUsedEdit = gasVoucherIsUsed($voucher);
+    $pageTitle = $isUsedEdit ? 'Edit used gas voucher' : 'Edit Gas Voucher';
 } else {
     $pageTitle = 'New Gas Voucher';
 }
@@ -125,6 +130,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $requestDate  = post('request_date', date('Y-m-d'));
     $saro         = postSafe('saro_no', '', 50);
     $dateWithdrawn = post('date_withdrawn', '');
+    $usedReceiptNo = $isUsedEdit ? gasVoucherSanitizeReceiptNo((string) post('receipt_no', '')) : '';
+    $usedLiters = $isUsedEdit ? post('actual_liters', '') : '';
+    $usedAmount = $isUsedEdit ? post('actual_amount', '') : '';
     $requestedReviewerId = (int) post('requested_reviewer_id', 0) ?: null;
     $requestedApproverId = (int) post('requested_approver_id', 0) ?: null;
     $requestedBudgetOfficerId = (int) post('requested_budget_officer_id', 0) ?: null;
@@ -145,6 +153,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($fundSource))   $addError('Fund source is required.', 4);
     if (empty($purpose))      $addError('Purpose is required.', 4);
     if (empty($requestDate))  $addError('Request date is required.', 1);
+    if ($isUsedEdit) {
+        $today = date('Y-m-d');
+        if ($usedReceiptNo === '') {
+            $addError('Enter the receipt number from the returned receipt.', 5);
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dateWithdrawn) || $dateWithdrawn > $today) {
+            $addError('Enter a valid date of use that is not in the future.', 5);
+        }
+        $literError = gasVoucherValidateActualLiters($voucher, $usedLiters);
+        if ($literError) {
+            $addError($literError, 5);
+        }
+        $amountError = gasVoucherValidateActualAmount($usedAmount);
+        if ($amountError) {
+            $addError($amountError, 5);
+        }
+    }
 
     // Lookup vehicle_id if plate matches
     $vehicleRow = db()->fetch("SELECT id FROM vehicles WHERE plate_number = ? AND deleted_at IS NULL", [$vehiclePlate]);
@@ -154,6 +179,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $officerStatuses = ['pending_review', 'pending_budget', 'pending_approval'];
         if ($isEdit && in_array($voucher->status, $officerStatuses, true)) {
             $newStatus = $voucher->status; // Preserve status for officers making corrections
+        } elseif ($isEdit && gasVoucherIsUsed($voucher)) {
+            $newStatus = $voucher->status; // Keep approved / used
         } elseif ($isEdit && $voucher->status === 'revision') {
             $newStatus = ($action === 'submit') ? 'pending_review' : 'revision';
         } else {
@@ -188,7 +215,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $data['other_qty_2'] = ($otherQty2 !== '' && $otherQty2 !== null) ? (float) $otherQty2 : null;
             $data['other_unit_2'] = $otherUnit2 ?: null;
         }
+        if ($isUsedEdit) {
+            $data['receipt_no'] = $usedReceiptNo;
+            $data['actual_liters'] = round((float) $usedLiters, 2);
+            $data['actual_amount'] = round((float) $usedAmount, 2);
+            $newFile = !empty($_FILES['receipt']['tmp_name'])
+                && (($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+            if ($newFile) {
+                $handler = FileUpload::createGasVoucherReceiptHandler($voucherId);
+                $path = $handler->upload($_FILES['receipt'], 'receipt');
+                if ($path === false || $path === '') {
+                    $addError(implode(' ', $handler->getErrors()) ?: 'Could not save the receipt. Try a smaller JPG, PNG, or PDF.', 5);
+                } else {
+                    $data['receipt_path'] = $path;
+                }
+            }
+        }
 
+        if (empty($errors)) {
         db()->beginTransaction();
         try {
             if ($isEdit) {
@@ -264,6 +308,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->rollback();
             $errors[] = 'Database error: ' . $e->getMessage();
         }
+        }
     }
 }
 
@@ -292,7 +337,11 @@ require_once INCLUDES_PATH . '/header.php';
                     <span><?= $pageTitle ?></span>
                 </div>
                 <div class="small text-muted">
+                    <?php if (!empty($isUsedEdit)): ?>
+                    This voucher is already marked used. Saving keeps it used and updates the details.
+                    <?php else: ?>
                     After submit: Motorpool review &rarr; Budget Officer &rarr; Chief Admin &amp; Finance &rarr; Print.
+                    <?php endif; ?>
                 </div>
             </div>
             <a href="<?= APP_URL ?>/?page=gas-vouchers" class="btn btn-secondary">
@@ -303,6 +352,11 @@ require_once INCLUDES_PATH . '/header.php';
         <?php if ($isEdit && ($voucher->status ?? '') === 'revision' && !empty($voucher->revision_reason)): ?>
         <div class="alert alert-warning mb-4">
             <strong>Returned for revision.</strong> <?= e($voucher->revision_reason) ?>
+        </div>
+        <?php endif; ?>
+        <?php if (!empty($isUsedEdit)): ?>
+        <div class="alert alert-info mb-4">
+            <strong>Used voucher.</strong> Only an Administrator or All Father can edit it. Status stays approved and used.
         </div>
         <?php endif; ?>
 
@@ -341,9 +395,12 @@ require_once INCLUDES_PATH . '/header.php';
             <a class="gv-step-pill" href="#gvStep2"><span class="gv-step-badge">2</span>Vehicle &amp; driver</a>
             <a class="gv-step-pill" href="#gvStep3"><span class="gv-step-badge">3</span>Fuel &amp; articles</a>
             <a class="gv-step-pill" href="#gvStep4"><span class="gv-step-badge">4</span>Fund &amp; purpose</a>
+            <?php if (!empty($isUsedEdit)): ?>
+            <a class="gv-step-pill" href="#gvStep5"><span class="gv-step-badge">5</span>Used receipt</a>
+            <?php endif; ?>
         </div>
 
-        <form method="POST" id="voucherForm">
+        <form method="POST" id="voucherForm" enctype="multipart/form-data">
             <?= csrfField() ?>
 
             <!-- Step 1 · Voucher details -->
@@ -625,12 +682,31 @@ require_once INCLUDES_PATH . '/header.php';
                 </div>
             </div>
 
+            <?php if (!empty($isUsedEdit)): ?>
+            <div class="card shadow-sm gv-step mb-4" id="gvStep5" tabindex="-1">
+                <div class="card-header bg-white d-flex align-items-center gap-2">
+                    <span class="gv-step-badge">5</span><strong>Used receipt</strong>
+                </div>
+                <div class="card-body">
+                    <?php
+                    $editingUsed = true;
+                    $hideStation = true;
+                    require PAGES_PATH . '/gas-vouchers/partials/receipt-used-fields.php';
+                    ?>
+                </div>
+            </div>
+            <?php endif; ?>
+
             <!-- Action Buttons -->
             <div class="d-flex flex-wrap gap-2 justify-content-end mb-4">
                 <a href="<?= APP_URL ?>/?page=gas-vouchers<?= $isEdit ? '&action=view&id=' . $voucherId : '' ?>" class="btn btn-secondary">
                     <i class="bi bi-x-lg me-1"></i>Cancel
                 </a>
                 <?php if ($isEdit && in_array($voucher->status, ['pending_review', 'pending_budget', 'pending_approval'], true)): ?>
+                    <button type="submit" name="form_action" value="save" class="btn btn-primary">
+                        <i class="bi bi-save me-1"></i>Save Corrections
+                    </button>
+                <?php elseif ($isEdit && !empty($isUsedEdit)): ?>
                     <button type="submit" name="form_action" value="save" class="btn btn-primary">
                         <i class="bi bi-save me-1"></i>Save Corrections
                     </button>
@@ -736,5 +812,10 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<?php require_once INCLUDES_PATH . '/footer.php'; ?>
+<?php
+if (!empty($isUsedEdit)) {
+    $pageScripts = gasVoucherReceiptOcrScripts();
+}
+require_once INCLUDES_PATH . '/footer.php';
+?>
 

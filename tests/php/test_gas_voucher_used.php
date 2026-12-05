@@ -42,6 +42,20 @@ expect('no list action until approved', gasVoucherCanShowMarkUsedAction($pending
 expect('no list action after used', gasVoucherCanShowMarkUsedAction($already, ROLE_ADMIN), false);
 expect('requester has no list action', gasVoucherCanShowMarkUsedAction($approved, ROLE_REQUESTER), false);
 
+expect('admin can edit used voucher', canEditUsedGasVoucher(ROLE_ADMIN), true);
+expect('all father can edit used voucher', canEditUsedGasVoucher(ROLE_ALL_FATHER), true);
+expect('motorpool cannot edit used voucher', canEditUsedGasVoucher(ROLE_MOTORPOOL), false);
+expect('approver cannot edit used voucher', canEditUsedGasVoucher(ROLE_APPROVER), false);
+expect('requester cannot edit used voucher', canEditUsedGasVoucher(ROLE_REQUESTER), false);
+
+$usedVoucher = (object) ['status' => 'approved', 'utilized_at' => '2026-12-05 09:00:00', 'requested_by_user_id' => 9];
+$draftOwn = (object) ['status' => 'draft', 'utilized_at' => null, 'requested_by_user_id' => 5];
+expect('admin sees edit on used', gasVoucherCanShowEditAction($usedVoucher, ROLE_ADMIN, 1), true);
+expect('all father sees edit on used', gasVoucherCanShowEditAction($usedVoucher, ROLE_ALL_FATHER, 1), true);
+expect('motorpool no edit on used', gasVoucherCanShowEditAction($usedVoucher, ROLE_MOTORPOOL, 1), false);
+expect('owner sees edit on own draft', gasVoucherCanShowEditAction($draftOwn, ROLE_REQUESTER, 5), true);
+expect('other user no edit on draft', gasVoucherCanShowEditAction($draftOwn, ROLE_REQUESTER, 8), false);
+
 $full = (object) ['unit' => 'FULL TANK', 'quantity' => 0];
 $liters = (object) ['unit' => 'L', 'quantity' => 40];
 expect('full tank requires liters', gasVoucherRequiresActualLiters($full), true);
@@ -73,6 +87,10 @@ $pay = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/
 expect('view has mark as used', str_contains($create, 'Mark as used'), true);
 expect('view header links to mark-used', str_contains($create, 'action=mark-used&id='), true);
 expect('list has mark as used next to print', str_contains($list, 'gasVoucherCanShowMarkUsedAction') && str_contains($list, 'Mark as used'), true);
+expect('list shows edit for used vouchers', str_contains($list, 'gasVoucherCanShowEditAction'), true);
+expect('view lets admin edit used', str_contains($create, 'canEditUsedGasVoucher'), true);
+expect('edit form keeps used status', str_contains(file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/create.php'), 'Keep approved / used'), true);
+expect('mark-used can correct used details', str_contains($mark, 'canEditUsedGasVoucher') && str_contains($mark, 'Save used details'), true);
 expect('list has to-mark-used card', str_contains($list, 'To mark used') && str_contains($list, 'to_mark_used'), true);
 expect('list cards link into the table', str_contains($list, 'stat-card-link') && str_contains($list, '#gas-voucher-list'), true);
 expect('list filters approved unused', str_contains($list, "gv.status = 'approved' AND gv.utilized_at IS NULL"), true);

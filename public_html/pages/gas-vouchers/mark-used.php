@@ -30,7 +30,8 @@ if (!$voucher) {
 if (($voucher->status ?? '') !== 'approved') {
     redirectWith($viewUrl, 'danger', 'Only a fully approved voucher can be marked used.');
 }
-if (gasVoucherIsUsed($voucher)) {
+$editingUsed = gasVoucherIsUsed($voucher);
+if ($editingUsed && !canEditUsedGasVoucher()) {
     redirectWith($viewUrl, 'info', 'This voucher is already marked used.');
 }
 
@@ -62,30 +63,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWith($formUrl, 'danger', $amountError);
     }
 
-    if (empty($_FILES['receipt']['tmp_name']) || ($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+    $newFile = !empty($_FILES['receipt']['tmp_name'])
+        && (($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+    if (!$newFile && (!$editingUsed || empty($voucher->receipt_path))) {
         redirectWith($formUrl, 'danger', 'Upload a photo or PDF of the returned receipt.');
     }
 
-    $handler = FileUpload::createGasVoucherReceiptHandler($voucherId);
-    $path = $handler->upload($_FILES['receipt'], 'receipt');
-    if ($path === false || $path === '') {
-        $msg = implode(' ', $handler->getErrors()) ?: 'Could not save the receipt. Try a smaller JPG, PNG, or PDF.';
-        redirectWith($formUrl, 'danger', $msg);
+    $path = (string) ($voucher->receipt_path ?? '');
+    if ($newFile) {
+        $handler = FileUpload::createGasVoucherReceiptHandler($voucherId);
+        $uploaded = $handler->upload($_FILES['receipt'], 'receipt');
+        if ($uploaded === false || $uploaded === '') {
+            $msg = implode(' ', $handler->getErrors()) ?: 'Could not save the receipt. Try a smaller JPG, PNG, or PDF.';
+            redirectWith($formUrl, 'danger', $msg);
+        }
+        $path = $uploaded;
     }
 
-    db()->update('gas_vouchers', [
+    $usedRow = [
         'date_withdrawn' => $withdrawn,
         'actual_liters' => round((float) $liters, 2),
         'actual_amount' => round((float) $amount, 2),
         'receipt_path' => $path,
         'receipt_no' => $receiptNo,
         'gas_station' => $station,
-        'utilized_at' => date(DATETIME_FORMAT),
-        'utilized_by' => userId(),
         'updated_at' => date(DATETIME_FORMAT),
-    ], 'id = ?', [$voucherId]);
+    ];
+    if (!$editingUsed) {
+        $usedRow['utilized_at'] = date(DATETIME_FORMAT);
+        $usedRow['utilized_by'] = userId();
+    }
 
-    auditLog('mark_used', 'gas_voucher', $voucherId, null, [
+    db()->update('gas_vouchers', $usedRow, 'id = ?', [$voucherId]);
+
+    auditLog($editingUsed ? 'update_used' : 'mark_used', 'gas_voucher', $voucherId, null, [
         'date_withdrawn' => $withdrawn,
         'actual_liters' => (float) $liters,
         'actual_amount' => (float) $amount,
@@ -94,22 +105,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'verified_by' => userId(),
     ]);
 
-    $requesterId = (int) ($voucher->requested_by_user_id ?? 0);
-    if ($requesterId > 0) {
-        notify(
-            $requesterId,
-            'gas_voucher_used',
-            'Gas Voucher Marked Used',
-            "Gas voucher {$voucher->voucher_no} was marked used after the receipt was returned.",
-            $viewUrl,
-            $voucherId
-        );
+    if (!$editingUsed) {
+        $requesterId = (int) ($voucher->requested_by_user_id ?? 0);
+        if ($requesterId > 0) {
+            notify(
+                $requesterId,
+                'gas_voucher_used',
+                'Gas Voucher Marked Used',
+                "Gas voucher {$voucher->voucher_no} was marked used after the receipt was returned.",
+                $viewUrl,
+                $voucherId
+            );
+        }
     }
 
-    redirectWith($viewUrl, 'success', 'Voucher marked used. Receipt and actual liters saved.');
+    redirectWith(
+        $viewUrl,
+        'success',
+        $editingUsed
+            ? 'Used voucher details saved.'
+            : 'Voucher marked used. Receipt and actual liters saved.'
+    );
 }
 
-$pageTitle = 'Mark used: ' . $voucher->voucher_no;
+$pageTitle = ($editingUsed ? 'Edit used: ' : 'Mark used: ') . $voucher->voucher_no;
 require_once INCLUDES_PATH . '/header.php';
 ?>
 
@@ -118,7 +137,7 @@ require_once INCLUDES_PATH . '/header.php';
         <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3 mb-4">
             <div>
                 <h1 class="fs-3 fw-bold d-flex align-items-center gap-2">
-                    <i class="bi bi-check2-circle"></i>Mark as used
+                    <i class="bi bi-check2-circle"></i><?= $editingUsed ? 'Edit used details' : 'Mark as used' ?>
                 </h1>
                 <div class="small text-muted mt-1">
                     <a href="<?= APP_URL ?>">Dashboard</a>
@@ -127,7 +146,7 @@ require_once INCLUDES_PATH . '/header.php';
                     <span class="mx-1">/</span>
                     <a href="<?= APP_URL . e($viewUrl) ?>"><?= e($voucher->voucher_no) ?></a>
                     <span class="mx-1">/</span>
-                    <span>Mark as used</span>
+                    <span><?= $editingUsed ? 'Edit used details' : 'Mark as used' ?></span>
                 </div>
             </div>
             <a href="<?= APP_URL . e($viewUrl) ?>" class="btn btn-secondary">
@@ -170,7 +189,7 @@ require_once INCLUDES_PATH . '/header.php';
                     <?= csrfField() ?>
                     <?php require PAGES_PATH . '/gas-vouchers/partials/receipt-used-fields.php'; ?>
                     <button type="submit" class="btn btn-success">
-                        <i class="bi bi-check2-circle me-1"></i>Mark as used
+                        <i class="bi bi-check2-circle me-1"></i><?= $editingUsed ? 'Save used details' : 'Mark as used' ?>
                     </button>
                 </form>
             </div>
