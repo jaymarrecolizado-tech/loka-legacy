@@ -1,5 +1,5 @@
 <?php
-/** Pre-login splash: fleet van drives in, then continues to sign-in. */
+/** Pre-login splash: 3D van waits for a click, then drives, then sign-in. */
 $next = $lokaSplashNext ?? (rtrim(APP_URL, '/') . '/?page=login&skip_splash=1');
 $dict = ASSETS_PATH . '/img/dict.png';
 $bp = ASSETS_PATH . '/img/bp_logo.png';
@@ -16,76 +16,138 @@ $bp = ASSETS_PATH . '/img/bp_logo.png';
   html, body { height: 100%; background: #06101f; color: #eef4ff; font-family: Rajdhani, sans-serif; overflow: hidden; }
   .scene {
     min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    padding: 20px 12px 40px;
-    background:
-      radial-gradient(ellipse 80% 50% at 50% 40%, rgba(20,70,170,.35), transparent 70%),
-      linear-gradient(#081426, #050a14 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 20px 12px 36px;
+    background: radial-gradient(ellipse 80% 50% at 50% 38%, rgba(20,70,170,.35), transparent 70%), linear-gradient(#081426, #050a14 72%);
   }
-  .marks { display: flex; align-items: center; gap: 18px; animation: fade .7s ease both; }
-  .marks img { height: 48px; width: auto; }
-  h1 {
-    font-family: Orbitron, sans-serif;
-    font-size: clamp(20px, 4.4vw, 32px);
-    letter-spacing: .2em;
-    animation: fade .7s ease .1s both;
-  }
+  .marks { display: flex; align-items: center; gap: 18px; }
+  .marks img { height: 46px; width: auto; }
+  h1 { font-family: Orbitron, sans-serif; font-size: clamp(20px, 4.4vw, 32px); letter-spacing: .2em; }
   h1 em { color: #3ee0ff; font-style: normal; }
-  .track {
-    width: min(920px, 100%);
-    height: 280px;
-    position: relative;
-    overflow: hidden;
+  .stage {
+    width: min(920px, 100%); height: 340px;
+    perspective: 920px; perspective-origin: 50% 40%;
+    position: relative; overflow: hidden;
   }
-  .ground {
-    position: absolute; left: -20%; right: -20%; bottom: 58px; height: 8px;
-    background: repeating-linear-gradient(90deg, #f5c518 0 36px, transparent 36px 64px);
-    animation: dash .45s linear infinite;
+  .road {
+    position: absolute; left: -10%; right: -10%; bottom: 18px; height: 240px;
+    transform: rotateX(78deg);
+    background: linear-gradient(#1b2740, #0e1628);
+    box-shadow: 0 0 40px rgba(0,0,0,.35) inset;
   }
-  .ground-shadow {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 70px;
-    background: linear-gradient(transparent, rgba(0,0,0,.45));
+  .road::after {
+    content: "";
+    position: absolute; left: 0; right: 0; top: 48%;
+    height: 8px;
+    background: repeating-linear-gradient(90deg, #f5c518 0 28px, transparent 28px 52px);
   }
-  .mover {
-    position: absolute;
-    bottom: 28px;
-    left: 0;
-    width: min(520px, 88vw);
-    transform: translateX(-110%);
-    animation: rollIn 3.2s cubic-bezier(.18,.82,.22,1) forwards;
-    filter: drop-shadow(0 18px 16px rgba(0,0,0,.5));
+  .rig {
+    --l: 250px; --h: 78px; --d: 118px;
+    position: absolute; left: 50%; top: 42%;
+    width: var(--l); height: var(--h);
+    margin-left: calc(var(--l) / -2); margin-top: calc(var(--h) / -2);
+    transform-style: preserve-3d;
+    transform: rotateX(-12deg) rotateY(34deg);
+    animation: idle 3.6s ease-in-out infinite;
     cursor: pointer;
   }
-  .lights {
-    position: absolute;
-    left: 90%;
-    top: 44%;
-    width: 38%;
-    height: 26px;
-    background: linear-gradient(90deg, rgba(255,240,170,.75), rgba(255,240,170,0));
-    clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 60%);
+  .rig.drive { animation: driveOff 2.4s cubic-bezier(.18,.8,.22,1) forwards; }
+  .panel, .wheel, .glass {
+    position: absolute; left: 50%; top: 50%;
+    transform-style: preserve-3d;
+  }
+  .side {
+    width: var(--l); height: var(--h);
+    margin: calc(var(--h) / -2) 0 0 calc(var(--l) / -2);
+    background: linear-gradient(#f7fbff, #c9d5e8);
+    border: 1px solid #9aabc4;
+  }
+  .side.left { transform: rotateY(-90deg) translateZ(calc(var(--d) / 2)); }
+  .side.right {
+    transform: rotateY(90deg) translateZ(calc(var(--d) / 2));
+    background:
+      linear-gradient(#0b3a82, #0b3a82) 0 58%/100% 18px no-repeat,
+      linear-gradient(#f5c518, #f5c518) 0 76%/100% 4px no-repeat,
+      linear-gradient(#f7fbff, #c9d5e8);
+  }
+  .side.left {
+    background:
+      linear-gradient(#0b3a82, #0b3a82) 0 58%/100% 18px no-repeat,
+      linear-gradient(#f5c518, #f5c518) 0 76%/100% 4px no-repeat,
+      linear-gradient(#f7fbff, #c9d5e8);
+  }
+  .brand {
+    position: absolute; left: 0; right: 0; top: 56%;
+    text-align: center; font-family: Orbitron, sans-serif;
+    font-size: 13px; font-weight: 700; color: #e8f7ff; letter-spacing: .12em;
     pointer-events: none;
-    mix-blend-mode: screen;
+  }
+  .front, .rear {
+    width: var(--d); height: var(--h);
+    margin: calc(var(--h) / -2) 0 0 calc(var(--d) / -2);
+  }
+  .front {
+    transform: translateZ(calc(var(--l) / 2));
+    background: linear-gradient(#eef4ff, #b7c4d8);
+    border: 1px solid #9aabc4;
+  }
+  .rear {
+    transform: rotateY(180deg) translateZ(calc(var(--l) / 2));
+    background: linear-gradient(#d5deec, #9eafc8);
+    border: 1px solid #9aabc4;
+  }
+  .top {
+    width: var(--d); height: var(--l);
+    margin: calc(var(--l) / -2) 0 0 calc(var(--d) / -2);
+    transform: rotateX(90deg) translateZ(calc(var(--h) / 2));
+    background: linear-gradient(#ffffff, #d5deec);
+    border: 1px solid #9aabc4;
+  }
+  .bottom {
+    width: var(--d); height: var(--l);
+    margin: calc(var(--l) / -2) 0 0 calc(var(--d) / -2);
+    transform: rotateX(-90deg) translateZ(calc(var(--h) / 2));
+    background: #2a3548;
+  }
+  .glass {
+    width: calc(var(--d) - 16px); height: 28px;
+    margin: -36px 0 0 calc((var(--d) - 16px) / -2);
+    transform: translateZ(calc(var(--l) / 2 + 1px));
+    background: linear-gradient(#9fd7f2, #1a4d86);
+    border-radius: 3px 3px 0 0;
+  }
+  .lamp {
+    position: absolute; bottom: 14px; width: 18px; height: 10px; border-radius: 2px;
+    background: #ffe27a; box-shadow: 0 0 10px #ffe27a;
+  }
+  .lamp.a { left: 16px; } .lamp.b { right: 16px; }
+  .tail { position: absolute; top: 18px; width: 16px; height: 8px; background: #e23b3b; }
+  .tail.a { left: 14px; } .tail.b { right: 14px; }
+  .wheel-pos {
+    position: absolute; left: 50%; top: 50%;
+    width: 34px; height: 34px; margin: -17px 0 0 -17px;
+    transform-style: preserve-3d;
   }
   .wheel {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: spin .32s linear 10;
+    width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #d0d6e0 0 8px, #222 9px 13px, #111 14px);
+    box-shadow: inset 0 0 0 3px #6f7c90;
   }
-  .sub { letter-spacing: .16em; color: #8ea0c4; animation: fade .7s ease 1s both; }
-  @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  @keyframes dash { to { transform: translateX(-64px); } }
+  .w1 { transform: translate3d(calc(var(--d) / 2 + 1px), 28px, 70px); }
+  .w2 { transform: translate3d(calc(var(--d) / -2 - 1px), 28px, 70px); }
+  .w3 { transform: translate3d(calc(var(--d) / 2 + 1px), 28px, -70px); }
+  .w4 { transform: translate3d(calc(var(--d) / -2 - 1px), 28px, -70px); }
+  .rig.drive .wheel { animation: spin .28s linear infinite; }
+  .hint { letter-spacing: .14em; color: #8ea0c4; font-size: 15px; }
+  @keyframes idle {
+    0%, 100% { transform: rotateX(-12deg) rotateY(28deg); }
+    50% { transform: rotateX(-12deg) rotateY(40deg); }
+  }
+  @keyframes driveOff {
+    0% { transform: rotateX(-12deg) rotateY(34deg) translate3d(0,0,0); }
+    100% { transform: rotateX(-10deg) rotateY(16deg) translate3d(28vw, 8px, 36px); }
+  }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes rollIn {
-    0% { transform: translateX(-110%); }
-    78% { transform: translateX(22%); }
-    88% { transform: translateX(16%); }
-    100% { transform: translateX(18%); }
-  }
 </style>
 </head>
 <body>
@@ -95,73 +157,41 @@ $bp = ASSETS_PATH . '/img/bp_logo.png';
       <img src="<?= e($bp) ?>" alt="Bagong Pilipinas">
     </div>
     <h1>LOKA <em>FLEET</em></h1>
-    <div class="track">
-      <div class="ground-shadow"></div>
-      <div class="ground"></div>
-      <div class="mover" id="van" title="Continue to sign in" role="img" aria-label="DICT fleet van">
-        <div class="lights"></div>
-        <svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="55%" stop-color="#e8eef8"/>
-              <stop offset="100%" stop-color="#c5d0e3"/>
-            </linearGradient>
-            <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#9fd7f2"/>
-              <stop offset="100%" stop-color="#1a4d86"/>
-            </linearGradient>
-            <linearGradient id="stripe" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#0b3a82"/>
-              <stop offset="100%" stop-color="#1e5ad4"/>
-            </linearGradient>
-          </defs>
-          <ellipse cx="310" cy="228" rx="230" ry="14" fill="rgba(0,0,0,.35)"/>
-          <path d="M92 168 C90 112 112 86 168 78 L430 68 C486 66 518 78 548 108 L602 168 L602 186 C602 196 592 204 580 204 L108 204 C96 204 92 196 92 186 Z" fill="url(#body)" stroke="#9aabc4" stroke-width="2"/>
-          <path d="M168 78 L198 48 L438 42 C470 42 500 54 518 82 L430 68 Z" fill="url(#body)" stroke="#9aabc4" stroke-width="2"/>
-          <path d="M206 52 L248 52 L248 78 L198 78 Z" fill="url(#glass)"/>
-          <path d="M258 50 L338 48 L338 78 L258 78 Z" fill="url(#glass)"/>
-          <path d="M348 48 L428 46 L428 78 L348 78 Z" fill="url(#glass)"/>
-          <path d="M438 50 L508 86 L498 86 L430 68 Z" fill="url(#glass)"/>
-          <rect x="92" y="128" width="510" height="22" fill="url(#stripe)"/>
-          <rect x="92" y="150" width="510" height="5" fill="#f5c518"/>
-          <text x="250" y="145" font-family="Orbitron, sans-serif" font-size="16" font-weight="700" fill="#e8f7ff">LOKA FLEET</text>
-          <rect x="108" y="162" width="86" height="22" rx="3" fill="#0b1c3a"/>
-          <text x="151" y="178" text-anchor="middle" font-family="Orbitron, sans-serif" font-size="10" fill="#f5c518">DICT R2</text>
-          <rect x="548" y="116" width="28" height="16" rx="3" fill="#ffe27a"/>
-          <rect x="100" y="118" width="14" height="12" rx="2" fill="#e23b3b"/>
-          <path d="M188 78 L176 108 L168 108 L168 78 Z" fill="#cfd8e6"/>
-          <rect x="430" y="118" width="28" height="8" rx="3" fill="#8a9bb3"/>
-          <g transform="translate(178 196)"><g class="wheel">
-            <circle r="32" fill="#1a1d24"/>
-            <circle r="30" fill="none" stroke="#6f7c90" stroke-width="5"/>
-            <circle r="12" fill="#c5ccd8"/>
-            <path d="M0-18 L4-4 L18 0 L4 4 L0 18 L-4 4 L-18 0 L-4-4 Z" fill="#8b95a8"/>
-          </g></g>
-          <g transform="translate(500 196)"><g class="wheel">
-            <circle r="32" fill="#1a1d24"/>
-            <circle r="30" fill="none" stroke="#6f7c90" stroke-width="5"/>
-            <circle r="12" fill="#c5ccd8"/>
-            <path d="M0-18 L4-4 L18 0 L4 4 L0 18 L-4 4 L-18 0 L-4-4 Z" fill="#8b95a8"/>
-          </g></g>
-          <path d="M140 204 Q178 186 216 204" fill="none" stroke="#9aabc4" stroke-width="3"/>
-          <path d="M462 204 Q500 186 538 204" fill="none" stroke="#9aabc4" stroke-width="3"/>
-        </svg>
+    <div class="stage">
+      <div class="road"></div>
+      <div class="rig" id="van" title="Tap the van to start" role="img" aria-label="3D LOKA fleet van">
+        <div class="panel side left"><div class="brand">LOKA FLEET</div></div>
+        <div class="panel side right"><div class="brand">LOKA FLEET</div></div>
+        <div class="panel top"></div>
+        <div class="panel bottom"></div>
+        <div class="panel rear"><span class="tail a"></span><span class="tail b"></span></div>
+        <div class="panel front">
+          <span class="lamp a"></span><span class="lamp b"></span>
+        </div>
+        <div class="glass"></div>
+        <div class="wheel-pos w1"><div class="wheel"></div></div>
+        <div class="wheel-pos w2"><div class="wheel"></div></div>
+        <div class="wheel-pos w3"><div class="wheel"></div></div>
+        <div class="wheel-pos w4"><div class="wheel"></div></div>
       </div>
     </div>
-    <p class="sub">DICT REGION II</p>
+    <p class="hint" id="hint">Tap the van to start</p>
   </div>
   <script>
     const next = <?= json_encode($next, JSON_UNESCAPED_SLASHES) ?>;
-    let went = false;
-    const go = () => { if (went) return; went = true; window.location = next; };
     const van = document.getElementById('van');
-    van.addEventListener('click', go);
-    van.addEventListener('animationend', (e) => {
-      if (e.target !== van || e.animationName !== 'rollIn') return;
-      setTimeout(go, 900);
+    const hint = document.getElementById('hint');
+    let started = false, went = false;
+    const go = () => { if (went) return; went = true; window.location = next; };
+    van.addEventListener('click', () => {
+      if (started) return;
+      started = true;
+      hint.textContent = '';
+      van.classList.add('drive');
     });
-    setTimeout(go, 4800);
+    van.addEventListener('animationend', (e) => {
+      if (e.target === van && e.animationName === 'driveOff') go();
+    });
   </script>
 </body>
 </html>
