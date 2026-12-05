@@ -400,9 +400,10 @@ class FileUpload
         $handler->setAllowedTypes([
             'image/jpeg',
             'image/png',
+            'image/webp',
             'application/pdf',
         ]);
-        $handler->setAllowedExtensions(['jpg', 'jpeg', 'png', 'pdf']);
+        $handler->setAllowedExtensions(['jpg', 'jpeg', 'png', 'webp', 'pdf']);
         $handler->setMaxFileSize(8 * 1024 * 1024);
         return $handler;
     }

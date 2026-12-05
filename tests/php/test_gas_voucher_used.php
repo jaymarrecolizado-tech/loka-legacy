@@ -77,6 +77,7 @@ expect('list has to-mark-used card', str_contains($list, 'To mark used') && str_
 expect('list cards link into the table', str_contains($list, 'stat-card-link') && str_contains($list, '#gas-voucher-list'), true);
 expect('list filters approved unused', str_contains($list, "gv.status = 'approved' AND gv.utilized_at IS NULL"), true);
 expect('mark-used shows a form on GET', str_contains($mark, 'Returned receipt') && !str_contains($mark, 'Nothing was changed.'), true);
+expect('mark-used uses receipt capture partial', str_contains($mark, 'receipt-used-fields.php'), true);
 expect('view does not fatal without print helper', str_contains($create, "is_file(INCLUDES_PATH . '/gas_voucher_print.php')"), true);
 expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
 expect('verify uses already used', str_contains($verify, 'Already used'), true);

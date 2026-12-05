@@ -416,10 +416,14 @@ require_once INCLUDES_PATH . '/header.php';
                         <div class="text-center mb-3">
                             <span class="badge bg-success fs-5 px-3 py-1">Used</span>
                         </div>
+                        <div class="small text-muted mb-1">Receipt number</div>
+                        <div class="fw-semibold mb-2"><?= e($voucher->receipt_no ?? '—') ?></div>
                         <div class="small text-muted mb-1">Date used</div>
                         <div class="fw-semibold mb-2"><?= e($voucher->date_withdrawn ? date('M d, Y', strtotime($voucher->date_withdrawn)) : '—') ?></div>
                         <div class="small text-muted mb-1">Actual liters</div>
                         <div class="fw-semibold mb-2"><?= e($voucher->actual_liters !== null && $voucher->actual_liters !== '' ? number_format((float) $voucher->actual_liters, 2) . ' L' : '—') ?></div>
+                        <div class="small text-muted mb-1">Gasoline station</div>
+                        <div class="fw-semibold mb-2"><?= e($voucher->gas_station ?? '—') ?></div>
                         <div class="small text-muted mb-1">Verified by</div>
                         <div class="fw-semibold"><?= e($voucher->utilized_by_name ?? '—') ?></div>
                         <div class="small text-muted"><?= e($voucher->utilized_by_role ?? '') ?>
@@ -449,15 +453,7 @@ require_once INCLUDES_PATH . '/header.php';
                     <div class="card-footer">
                         <form method="POST" action="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $voucher->id ?>" enctype="multipart/form-data">
                             <?= csrfField() ?>
-                            <label class="form-label small">Date used</label>
-                            <input type="date" name="date_withdrawn" class="form-control form-control-sm mb-2" required
-                                   max="<?= e(date('Y-m-d')) ?>" value="<?= e(date('Y-m-d')) ?>">
-                            <label class="form-label small">Actual liters <span class="text-danger">*</span></label>
-                            <input type="number" name="actual_liters" class="form-control form-control-sm mb-2" required
-                                   step="0.01" min="0.01" max="9999" placeholder="From the receipt">
-                            <label class="form-label small">Receipt photo or PDF <span class="text-danger">*</span></label>
-                            <input type="file" name="receipt" class="form-control form-control-sm mb-3" required
-                                   accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf">
+                            <?php $compact = true; require PAGES_PATH . '/gas-vouchers/partials/receipt-used-fields.php'; ?>
                             <button type="submit" class="btn btn-success w-100">
                                 <i class="bi bi-check2-circle me-1"></i>Mark as used
                             </button>
@@ -504,6 +500,12 @@ require_once INCLUDES_PATH . '/header.php';
     </div>
 </div>
 
-<?php require_once INCLUDES_PATH . '/footer.php'; ?>
+<?php
+if ($voucher->status === 'approved' && !gasVoucherIsUsed($voucher) && canMarkGasVoucherUsed()) {
+    $pageScripts = '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
+        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
+}
+require_once INCLUDES_PATH . '/footer.php';
+?>
 
 

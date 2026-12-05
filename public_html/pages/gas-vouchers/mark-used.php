@@ -39,7 +39,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $withdrawn = trim((string) post('date_withdrawn', date('Y-m-d')));
     $liters = post('actual_liters', '');
+    $receiptNo = gasVoucherSanitizeReceiptNo((string) post('receipt_no', ''));
+    $station = function_exists('postSafe') ? trim(postSafe('gas_station', '', 150)) : trim((string) post('gas_station', ''));
     $today = date('Y-m-d');
+    if ($receiptNo === '') {
+        redirectWith($formUrl, 'danger', 'Enter the receipt number from the returned receipt.');
+    }
+    if ($station === '') {
+        redirectWith($formUrl, 'danger', 'Enter the gasoline station shown on the receipt.');
+    }
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $withdrawn) || $withdrawn > $today) {
         redirectWith($formUrl, 'danger', 'Enter a valid date of use that is not in the future.');
     }
@@ -64,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'date_withdrawn' => $withdrawn,
         'actual_liters' => round((float) $liters, 2),
         'receipt_path' => $path,
+        'receipt_no' => $receiptNo,
+        'gas_station' => $station,
         'utilized_at' => date(DATETIME_FORMAT),
         'utilized_by' => userId(),
         'updated_at' => date(DATETIME_FORMAT),
@@ -72,6 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     auditLog('mark_used', 'gas_voucher', $voucherId, null, [
         'date_withdrawn' => $withdrawn,
         'actual_liters' => (float) $liters,
+        'receipt_no' => $receiptNo,
+        'gas_station' => $station,
         'verified_by' => userId(),
     ]);
 
@@ -147,18 +159,9 @@ require_once INCLUDES_PATH . '/header.php';
                 <h2 class="card-title mb-0">Returned receipt</h2>
             </div>
             <div class="card-body">
-                <p class="small text-muted">Enter the date used and actual liters from the receipt, then upload the photo or PDF.</p>
                 <form method="POST" action="<?= APP_URL . e($formUrl) ?>" enctype="multipart/form-data">
                     <?= csrfField() ?>
-                    <label class="form-label">Date used</label>
-                    <input type="date" name="date_withdrawn" class="form-control mb-3" required
-                           max="<?= e(date('Y-m-d')) ?>" value="<?= e(date('Y-m-d')) ?>">
-                    <label class="form-label">Actual liters <span class="text-danger">*</span></label>
-                    <input type="number" name="actual_liters" class="form-control mb-3" required
-                           step="0.01" min="0.01" max="9999" placeholder="From the receipt">
-                    <label class="form-label">Receipt photo or PDF <span class="text-danger">*</span></label>
-                    <input type="file" name="receipt" class="form-control mb-4" required
-                           accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf">
+                    <?php require PAGES_PATH . '/gas-vouchers/partials/receipt-used-fields.php'; ?>
                     <button type="submit" class="btn btn-success">
                         <i class="bi bi-check2-circle me-1"></i>Mark as used
                     </button>
@@ -168,4 +171,8 @@ require_once INCLUDES_PATH . '/header.php';
     </div>
 </div>
 
-<?php require_once INCLUDES_PATH . '/footer.php'; ?>
+<?php
+$pageScripts = '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
+    . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '"></script>';
+require_once INCLUDES_PATH . '/footer.php';
+?>

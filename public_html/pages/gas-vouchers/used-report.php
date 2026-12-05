@@ -105,6 +105,7 @@ require_once INCLUDES_PATH . '/header.php';
                     <tr>
                         <th>Date used</th>
                         <th>Voucher</th>
+                        <th>Receipt no.</th>
                         <th>Plate / driver</th>
                         <th>Station</th>
                         <th>Actual liters</th>
@@ -114,7 +115,7 @@ require_once INCLUDES_PATH . '/header.php';
                 </thead>
                 <tbody>
                     <?php if (!$rows): ?>
-                    <tr><td colspan="7" class="text-muted text-center py-4">No used vouchers in this week.</td></tr>
+                    <tr><td colspan="8" class="text-muted text-center py-4">No used vouchers in this week.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($rows as $r): ?>
                     <tr>
@@ -123,6 +124,7 @@ require_once INCLUDES_PATH . '/header.php';
                             <a href="<?= APP_URL ?>/?page=gas-vouchers&action=view&id=<?= (int) $r->id ?>"><?= e($r->voucher_no) ?></a>
                             <div class="small text-muted"><?= e($r->fuel_type) ?></div>
                         </td>
+                        <td><?= e($r->receipt_no ?? '—') ?></td>
                         <td>
                             <div class="fw-semibold"><?= e($r->vehicle_plate) ?></div>
                             <div class="small text-muted"><?= e($r->driver_name) ?></div>

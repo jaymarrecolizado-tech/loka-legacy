@@ -1,7 +1,9 @@
 <?php
 /**
- * Mark-as-used helpers for gas vouchers (receipt return, no OCR).
+ * Mark-as-used helpers for gas vouchers (receipt return + optional OCR).
  */
+
+require_once __DIR__ . '/gas_voucher_receipt_ocr.php';
 
 function gasVoucherIsUsed(object $voucher): bool
 {
@@ -111,6 +113,7 @@ function gasVoucherUsedReportRows(string $start, string $end): array
     return db()->fetchAll(
         "SELECT gv.id, gv.voucher_no, gv.vehicle_plate, gv.driver_name, gv.gas_station,
                 gv.fuel_type, gv.unit, gv.quantity, gv.actual_liters, gv.date_withdrawn,
+                gv.receipt_no,
                 gv.utilized_at, gv.receipt_path, gv.fund_source, gv.purpose,
                 verifier.name AS verified_by_name, verifier.role AS verified_by_role
          FROM gas_vouchers gv
