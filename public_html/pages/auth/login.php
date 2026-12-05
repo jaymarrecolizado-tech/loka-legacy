@@ -7,6 +7,16 @@ if (isLoggedIn()) {
 // ?local=1 is the documented escape hatch if SSO is ever unreachable.
 require_once CONFIG_PATH . '/sso.php';
 require_once INCLUDES_PATH . '/sso_client.php';
+if (get('skip_splash', '') !== '1') {
+    if (ssoEnabled() && get('local', '') !== '1') {
+        $lokaSplashNext = ssoAuthorizeUrl();
+    } else {
+        $lokaSplashNext = rtrim(APP_URL, '/') . '/?page=login&skip_splash=1'
+            . (ssoEnabled() ? '&local=1' : '');
+    }
+    require PAGES_PATH . '/auth/splash.php';
+    exit;
+}
 if (ssoEnabled() && get('local', '') !== '1') {
     // redirect() prefixes APP_URL — SSO needs an absolute Location header.
     header('Location: ' . ssoAuthorizeUrl());
