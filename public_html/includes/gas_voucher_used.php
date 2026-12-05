@@ -135,7 +135,7 @@ function gasVoucherUsedSettings(): object
     if ($row) {
         return $row;
     }
-    return (object) ['id' => 1, 'auto_saturday' => 1, 'send_weekday' => 6];
+    return (object) ['id' => 1, 'auto_saturday' => 1, 'send_weekday' => 6, 'send_time' => '08:00'];
 }
 
 function gasVoucherUsedReportRows(string $start, string $end): array

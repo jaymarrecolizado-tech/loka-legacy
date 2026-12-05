@@ -26,6 +26,41 @@ function gasVoucherWeeklySendWeekday(?object $settings = null): int
     return gasVoucherClampWeekday($settings->send_weekday ?? 6);
 }
 
+function gasVoucherClampSendTime($value): string
+{
+    $value = trim((string) $value);
+    if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $value, $m)) {
+        $hour = (int) $m[1];
+        $minute = (int) $m[2];
+        if ($hour >= 0 && $hour <= 23 && $minute >= 0 && $minute <= 59) {
+            return sprintf('%02d:%02d', $hour, $minute);
+        }
+    }
+    return '08:00';
+}
+
+function gasVoucherWeeklySendTime(?object $settings = null): string
+{
+    $settings = $settings ?? (function_exists('db') ? gasVoucherUsedSettings() : (object) []);
+    return gasVoucherClampSendTime($settings->send_time ?? '08:00');
+}
+
+function gasVoucherWeeklySendTimeLabel(string $hhmm): string
+{
+    $t = DateTimeImmutable::createFromFormat('H:i', gasVoucherClampSendTime($hhmm), new DateTimeZone('Asia/Manila'));
+    return $t ? $t->format('g:i A') : gasVoucherClampSendTime($hhmm);
+}
+
+function gasVoucherWeeklyDueToSend(DateTimeImmutable $now, int $sendDay, string $sendTime): bool
+{
+    if ((int) $now->format('w') !== gasVoucherClampWeekday($sendDay)) {
+        return false;
+    }
+    $sendTime = gasVoucherClampSendTime($sendTime);
+    $due = $now->setTime((int) substr($sendTime, 0, 2), (int) substr($sendTime, 3, 2), 0);
+    return $now >= $due;
+}
+
 function gasVoucherUtilizationRate(int $approved, int $approvedAndUsed): ?float
 {
     if ($approved <= 0) {

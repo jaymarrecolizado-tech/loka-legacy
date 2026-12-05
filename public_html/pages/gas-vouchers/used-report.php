@@ -26,6 +26,7 @@ $kpis = $data['kpis'];
 $settings = gasVoucherUsedSettings();
 $autoOn = (int) ($settings->auto_saturday ?? 1) === 1;
 $sendDay = gasVoucherWeeklySendWeekday($settings);
+$sendTime = gasVoucherWeeklySendTime($settings);
 $canToggle = canMarkGasVoucherUsed();
 $rangeQs = gasVoucherWeeklyQuery($range);
 
@@ -35,29 +36,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($do === 'save_schedule' && $canToggle) {
         $nextAuto = post('auto_weekly') === '1' ? 1 : 0;
         $weekday = gasVoucherClampWeekday(post('send_weekday', '6'));
+        $clock = gasVoucherClampSendTime(post('send_time', '08:00'));
         try {
             db()->query(
-                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, updated_by, updated_at)
-                 VALUES (1, ?, ?, ?, ?)
+                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, send_time, updated_by, updated_at)
+                 VALUES (1, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
                    send_weekday = VALUES(send_weekday),
+                   send_time = VALUES(send_time),
                    updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-                [$nextAuto, $weekday, userId(), date(DATETIME_FORMAT)]
+                [$nextAuto, $weekday, $clock . ':00', userId(), date(DATETIME_FORMAT)]
             );
         } catch (Throwable $e) {
-            db()->query(
-                'INSERT INTO gas_voucher_used_settings (id, auto_saturday, updated_by, updated_at)
-                 VALUES (1, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
-                   updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
-                [$nextAuto, userId(), date(DATETIME_FORMAT)]
-            );
+            try {
+                db()->query(
+                    'INSERT INTO gas_voucher_used_settings (id, auto_saturday, send_weekday, updated_by, updated_at)
+                     VALUES (1, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+                       send_weekday = VALUES(send_weekday),
+                       updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                    [$nextAuto, $weekday, userId(), date(DATETIME_FORMAT)]
+                );
+            } catch (Throwable $e2) {
+                db()->query(
+                    'INSERT INTO gas_voucher_used_settings (id, auto_saturday, updated_by, updated_at)
+                     VALUES (1, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE auto_saturday = VALUES(auto_saturday),
+                       updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                    [$nextAuto, userId(), date(DATETIME_FORMAT)]
+                );
+            }
         }
         redirectWith(
             '/?page=gas-vouchers&action=used-report&' . $rangeQs . '&tab=' . urlencode($tab),
             'success',
             $nextAuto
-                ? 'Auto-email is on for every ' . gasVoucherWeekdayNames()[$weekday] . '.'
+                ? 'Auto-email is on for every ' . gasVoucherWeekdayNames()[$weekday]
+                    . ' at ' . gasVoucherWeeklySendTimeLabel($clock) . ' (Asia/Manila).'
                 : 'Auto-email is off. You can still extract or send this period manually.'
         );
     }
@@ -240,7 +255,8 @@ require_once INCLUDES_PATH . '/header.php';
             <div class="d-flex flex-wrap justify-content-between gap-3 align-items-end">
                 <div>
                     <div class="fw-semibold">Email schedule</div>
-                    <div class="small text-muted">Auto-email is <?= $autoOn ? 'on' : 'off' ?> every <?= e(gasVoucherWeekdayNames()[$sendDay]) ?> for the current week. Unused backlog: <?= (int) $kpis->unused_backlog ?>.</div>
+                    <div class="small text-muted">Auto-email is <?= $autoOn ? 'on' : 'off' ?> every <?= e(gasVoucherWeekdayNames()[$sendDay]) ?> at <?= e(gasVoucherWeeklySendTimeLabel($sendTime)) ?> (Asia/Manila) for the current week. Unused backlog: <?= (int) $kpis->unused_backlog ?>.</div>
+                    <div class="small text-muted">The existing LOKA cron queues it on the next run at or after this time. It is not sent twice for the same week.</div>
                 </div>
                 <?php if ($canToggle): ?>
                 <form method="POST" class="d-flex flex-wrap gap-2 align-items-end">
@@ -253,6 +269,10 @@ require_once INCLUDES_PATH . '/header.php';
                             <option value="<?= (int) $i ?>" <?= $sendDay === (int) $i ? 'selected' : '' ?>><?= e($name) ?></option>
                             <?php endforeach; ?>
                         </select>
+                    </div>
+                    <div>
+                        <label class="form-label small mb-1">Send time</label>
+                        <input type="time" name="send_time" class="form-control form-control-sm" value="<?= e($sendTime) ?>" required>
                     </div>
                     <div class="form-check mb-1">
                         <input class="form-check-input" type="checkbox" name="auto_weekly" value="1" id="autoWeekly" <?= $autoOn ? 'checked' : '' ?>>

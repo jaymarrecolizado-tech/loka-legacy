@@ -21,6 +21,22 @@ expectWeekly('clamp invalid to saturday', gasVoucherClampWeekday(9), 6);
 expectWeekly('clamp empty to saturday', gasVoucherClampWeekday(''), 6);
 expectWeekly('send weekday default saturday', gasVoucherWeeklySendWeekday((object) []), 6);
 expectWeekly('send weekday from settings', gasVoucherWeeklySendWeekday((object) ['send_weekday' => 1]), 1);
+expectWeekly('time pads hour', gasVoucherClampSendTime('9:05'), '09:05');
+expectWeekly('time from mysql', gasVoucherClampSendTime('08:00:00'), '08:00');
+expectWeekly('time invalid', gasVoucherClampSendTime('25:99'), '08:00');
+expectWeekly('time empty default', gasVoucherClampSendTime(''), '08:00');
+expectWeekly('time label 8am', gasVoucherWeeklySendTimeLabel('08:00'), '8:00 AM');
+expectWeekly('send time from settings', gasVoucherWeeklySendTime((object) ['send_time' => '17:30:00']), '17:30');
+
+$manila = new DateTimeZone('Asia/Manila');
+$satBefore = new DateTimeImmutable('2026-12-05 07:59:00', $manila);
+$satAt = new DateTimeImmutable('2026-12-05 08:00:00', $manila);
+$satAfter = new DateTimeImmutable('2026-12-05 17:05:00', $manila);
+$friday = new DateTimeImmutable('2026-12-04 18:00:00', $manila);
+expectWeekly('before clock not due', gasVoucherWeeklyDueToSend($satBefore, 6, '08:00'), false);
+expectWeekly('at clock is due', gasVoucherWeeklyDueToSend($satAt, 6, '08:00'), true);
+expectWeekly('after clock is due', gasVoucherWeeklyDueToSend($satAfter, 6, '08:00'), true);
+expectWeekly('wrong day not due', gasVoucherWeeklyDueToSend($friday, 6, '08:00'), false);
 
 expectWeekly('utilization 8 of 10', gasVoucherUtilizationRate(10, 8), 80.0);
 expectWeekly('utilization none issued', gasVoucherUtilizationRate(0, 0), null);
@@ -133,6 +149,7 @@ expectWeekly('page paginates list', str_contains($page, 'listPaginationFooter'),
 expectWeekly('page has tab nav', str_contains($page, 'nav-tabs') && str_contains($page, 'voucher-rows'), true);
 expectWeekly('table links voucher view', str_contains($tablePartial, 'action=view'), true);
 expectWeekly('page saves schedule', str_contains($page, 'save_schedule') && str_contains($page, 'send_weekday'), true);
+expectWeekly('page has send time', str_contains($page, 'name="send_time"'), true);
 expectWeekly('index guards deny_sensitive_http', str_contains($index, 'is_file($denySensitiveHttp)'), true);
 expectWeekly('index routes csv', str_contains($index, "action === 'export-weekly-csv'"), true);
 expectWeekly('index routes pdf', str_contains($index, "action === 'export-weekly-pdf'"), true);
@@ -173,6 +190,7 @@ expectWeekly('pdf binary starts with %PDF', str_starts_with($bin, '%PDF'), true)
 expectWeekly('pdf is not empty', strlen($bin) > 2000, true);
 expectWeekly('pdf has cover, charts, and annex pages', $pageCount, 3);
 expectWeekly('cron uses preferred weekday', str_contains($cron, 'not_send_day') && str_contains($cron, 'gasVoucherWeeklySendWeekday'), true);
+expectWeekly('cron waits for send time', str_contains($cron, 'not_send_time') && str_contains($cron, 'gasVoucherWeeklySendTime'), true);
 expectWeekly('list links weekly report', str_contains($list, 'Weekly report'), true);
 expectWeekly('cron uses shared html', str_contains($cron, 'gasVoucherWeeklyReportHtml'), true);
 

@@ -2,7 +2,7 @@
 /**
  * Queue the Sunday–Saturday gas voucher utilization report.
  * HTTP: /?page=cron&action=gas-weekly&key=SECRET
- * Sends on the preferred weekday (default Saturday) when auto-email is on.
+ * Sends on the preferred weekday and clock time (Asia/Manila) when auto-email is on.
  */
 
 if (php_sapi_name() === 'cli') {
@@ -64,8 +64,12 @@ function processGasVoucherWeeklyReport(): array
     $now = new DateTimeImmutable('now', $tz);
     $settings = gasVoucherUsedSettings();
     $sendDay = gasVoucherWeeklySendWeekday($settings);
+    $sendTime = gasVoucherWeeklySendTime($settings);
     if ((int) $now->format('w') !== $sendDay) {
         return ['queued' => 0, 'skipped' => 'not_send_day'];
+    }
+    if (!gasVoucherWeeklyDueToSend($now, $sendDay, $sendTime)) {
+        return ['queued' => 0, 'skipped' => 'not_send_time'];
     }
     $bounds = gasVoucherWeekBounds($now->format('Y-m-d'));
     return gasVoucherSendWeeklyUsedReport($bounds['start'], $bounds['end'], false);
