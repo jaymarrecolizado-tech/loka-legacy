@@ -20,8 +20,8 @@ $limitPerType = 3;
 $isAdmin = isAdmin();
 if (ctype_digit($q)) {
     $id = (int) $q;
-    $where = $isAdmin ? 'r.id = ? AND r.deleted_at IS NULL' : 'r.id = ? AND r.user_id = ? AND r.deleted_at IS NULL';
-    $params = $isAdmin ? [$id] : [$id, userId()];
+    $where = $isAdmin ? 'r.id = ? AND r.deleted_at IS NULL' : 'r.id = ? AND ' . requestOwnerOrFilerSql('r') . ' AND r.deleted_at IS NULL';
+    $params = $isAdmin ? [$id] : [$id, userId(), userId()];
     // also allow approver to see requests they can view? loosen: if isApprover, allow any pending they could approve
     // For simplicity, if not found with owner check, try broader if approver/motorpool
     $row = db()->fetch("SELECT r.id, r.destination, r.status FROM requests r WHERE {$where} LIMIT 1", $params);
@@ -40,8 +40,8 @@ if (ctype_digit($q)) {
 }
 // Text search on requests (destination/purpose)
 if (mb_strlen($q) >= 2) {
-    $where = $isAdmin ? 'r.deleted_at IS NULL AND (r.destination LIKE ? OR r.purpose LIKE ?)' : 'r.deleted_at IS NULL AND r.user_id = ? AND (r.destination LIKE ? OR r.purpose LIKE ?)';
-    $params = $isAdmin ? [$like, $like] : [userId(), $like, $like];
+    $where = $isAdmin ? 'r.deleted_at IS NULL AND (r.destination LIKE ? OR r.purpose LIKE ?)' : 'r.deleted_at IS NULL AND ' . requestOwnerOrFilerSql('r') . ' AND (r.destination LIKE ? OR r.purpose LIKE ?)';
+    $params = $isAdmin ? [$like, $like] : [userId(), userId(), $like, $like];
     // Approvers also see pending department requests; include them when search
     $rows = db()->fetchAll("SELECT r.id, r.destination, r.status FROM requests r WHERE {$where} ORDER BY r.updated_at DESC LIMIT {$limitPerType}", $params);
     // If approver and not admin and got zero results, broaden to approvable
