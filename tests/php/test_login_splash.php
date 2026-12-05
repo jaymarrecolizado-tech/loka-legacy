@@ -15,10 +15,10 @@ $login = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/auth/login.
 $splash = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/auth/splash.php');
 
 expectSplash('login shows splash before sso', str_contains($login, 'splash.php') && str_contains($login, 'skip_splash'), true);
-expectSplash('splash uses an enter button', str_contains($splash, 'id="enter"') && str_contains($splash, '<button'), true);
+expectSplash('splash uses a sign-in button', str_contains($splash, 'id="enter"') && str_contains($splash, 'Sign in'), true);
 expectSplash('no van leftover', !str_contains($splash, 'fleet van') && !str_contains($splash, 'id="van"'), true);
-expectSplash('page curl waits for click', str_contains($splash, "classList.add('peel')") && str_contains($splash, '@keyframes peel'), true);
-expectSplash('curl then continues', str_contains($splash, "animationName === 'peel'") && str_contains($splash, 'lokaSplashNext'), true);
+expectSplash('no orbitron or dashed ring', !str_contains($splash, 'Orbitron') && !str_contains($splash, 'dashed'), true);
+expectSplash('click starts cover then continues', str_contains($splash, 'wipe.animate') && str_contains($splash, 'lokaSplashNext'), true);
 
 if ($failed > 0) {
     fwrite(STDERR, "{$failed} failed\n");
