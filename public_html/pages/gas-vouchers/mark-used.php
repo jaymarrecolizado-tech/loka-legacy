@@ -37,17 +37,23 @@ if ($editingUsed && !canEditUsedGasVoucher()) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
+    try {
+        gasVoucherEnsureUsedSchema();
+    } catch (Throwable $e) {
+        error_log('gas voucher used schema: ' . $e->getMessage());
+        redirectWith($formUrl, 'danger', 'Could not prepare the used-voucher columns. Ask All Father to run migrations 066–068.');
+    }
 
     $withdrawn = trim((string) post('date_withdrawn', date('Y-m-d')));
     $liters = post('actual_liters', '');
     $receiptNo = gasVoucherSanitizeReceiptNo((string) post('receipt_no', ''));
-    $station = trim((string) ($voucher->gas_station ?? ''));
+    [$station, $stationError] = gasVoucherResolveUsedStation($voucher, post('gas_station', ''));
     $today = date('Y-m-d');
     if ($receiptNo === '') {
         redirectWith($formUrl, 'danger', 'Enter the receipt number from the returned receipt.');
     }
-    if ($station === '') {
-        redirectWith($formUrl, 'danger', 'This voucher has no gasoline station. Edit the voucher first.');
+    if ($stationError) {
+        redirectWith($formUrl, 'danger', $stationError);
     }
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $withdrawn) || $withdrawn > $today) {
         redirectWith($formUrl, 'danger', 'Enter a valid date of use that is not in the future.');
@@ -63,22 +69,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWith($formUrl, 'danger', $amountError);
     }
 
-    $newFile = !empty($_FILES['receipt']['tmp_name'])
-        && (($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
-    if (!$newFile && (!$editingUsed || empty($voucher->receipt_path))) {
+    $stored = gasVoucherStoreReturnedReceipt(
+        $voucherId,
+        $_FILES['receipt'] ?? [],
+        (string) post('receipt_data', '')
+    );
+    if ($stored['error']) {
+        redirectWith($formUrl, 'danger', $stored['error']);
+    }
+    if (!$stored['had_file'] && (!$editingUsed || empty($voucher->receipt_path))) {
         redirectWith($formUrl, 'danger', 'Upload a photo or PDF of the returned receipt.');
     }
-
-    $path = (string) ($voucher->receipt_path ?? '');
-    if ($newFile) {
-        $handler = FileUpload::createGasVoucherReceiptHandler($voucherId);
-        $uploaded = $handler->upload($_FILES['receipt'], 'receipt');
-        if ($uploaded === false || $uploaded === '') {
-            $msg = implode(' ', $handler->getErrors()) ?: 'Could not save the receipt. Try a smaller JPG, PNG, or PDF.';
-            redirectWith($formUrl, 'danger', $msg);
-        }
-        $path = $uploaded;
-    }
+    $path = $stored['path'] ?: (string) ($voucher->receipt_path ?? '');
 
     $usedRow = [
         'date_withdrawn' => $withdrawn,
@@ -94,28 +96,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $usedRow['utilized_by'] = userId();
     }
 
-    db()->update('gas_vouchers', $usedRow, 'id = ?', [$voucherId]);
+    try {
+        db()->update('gas_vouchers', $usedRow, 'id = ?', [$voucherId]);
+    } catch (Throwable $e) {
+        error_log('mark gas voucher used: ' . $e->getMessage());
+        redirectWith($formUrl, 'danger', 'Could not save. If this is live, run gas voucher migrations 066–068, then try again.');
+    }
 
-    auditLog($editingUsed ? 'update_used' : 'mark_used', 'gas_voucher', $voucherId, null, [
-        'date_withdrawn' => $withdrawn,
-        'actual_liters' => (float) $liters,
-        'actual_amount' => (float) $amount,
-        'receipt_no' => $receiptNo,
-        'gas_station' => $station,
-        'verified_by' => userId(),
-    ]);
+    try {
+        auditLog($editingUsed ? 'update_used' : 'mark_used', 'gas_voucher', $voucherId, null, [
+            'date_withdrawn' => $withdrawn,
+            'actual_liters' => (float) $liters,
+            'actual_amount' => (float) $amount,
+            'receipt_no' => $receiptNo,
+            'gas_station' => $station,
+            'verified_by' => userId(),
+        ]);
+    } catch (Throwable $e) {
+        error_log('mark used audit: ' . $e->getMessage());
+    }
 
     if (!$editingUsed) {
         $requesterId = (int) ($voucher->requested_by_user_id ?? 0);
         if ($requesterId > 0) {
-            notify(
-                $requesterId,
-                'gas_voucher_used',
-                'Gas Voucher Marked Used',
-                "Gas voucher {$voucher->voucher_no} was marked used after the receipt was returned.",
-                $viewUrl,
-                $voucherId
-            );
+            try {
+                notify(
+                    $requesterId,
+                    'gas_voucher_used',
+                    'Gas Voucher Marked Used',
+                    "Gas voucher {$voucher->voucher_no} was marked used after the receipt was returned.",
+                    $viewUrl,
+                    $voucherId
+                );
+            } catch (Throwable $e) {
+                error_log('mark used notify: ' . $e->getMessage());
+            }
         }
     }
 

@@ -65,9 +65,19 @@ $receiptRequired = !$editingUsed || !$hasReceipt;
        step="0.01" min="0.01" max="9999999" placeholder="Handwritten or printed total"
        value="<?= e($voucher->actual_amount !== null && $voucher->actual_amount !== '' ? (string) $voucher->actual_amount : '') ?>">
 <?php if (!$hideStation): ?>
-<label class="<?= e($labelClass) ?>">Gasoline station</label>
+<label class="<?= e($labelClass) ?>">Gasoline station<?= $currentStation === '' ? ' <span class="text-danger">*</span>' : '' ?></label>
+<?php if ($currentStation !== ''): ?>
 <input type="text" class="form-control<?= e($sm) ?> mb-3" value="<?= e($currentStation) ?>"
        disabled readonly tabindex="-1" aria-disabled="true">
 <input type="hidden" name="gas_station" value="<?= e($currentStation) ?>">
+<?php else: ?>
+<select name="gas_station" class="form-select<?= e($sm) ?> mb-3" required>
+    <option value="">Select station</option>
+    <?php foreach ($stations as $st): ?>
+    <option value="<?= e($st) ?>"><?= e($st) ?></option>
+    <?php endforeach; ?>
+</select>
 <?php endif; ?>
+<?php endif; ?>
+<input type="hidden" name="receipt_data" value="">
 </div>

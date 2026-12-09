@@ -49,6 +49,7 @@ expectOcr('csp allows tesseract workers', str_contains($csp, 'worker-src') && st
 expectOcr('mark-used loads tesseract and lib', str_contains($mark, 'gasVoucherReceiptOcrScripts'), true);
 expectOcr('form has camera calibrate amount', str_contains($fields, 'Calibrate') && str_contains($fields, 'actual_amount'), true);
 expectOcr('ocr never fills gasoline station', str_contains($js, 'Never fill it from OCR') && !str_contains($js, "stationInput.value = parsed.gas_station"), true);
+expectOcr('camera falls back to receipt_data', str_contains($js, 'receipt_data') && str_contains($js, 'readAsDataURL'), true);
 expectOcr('form does not assume a yellow amount band', str_contains($fields, 'Yellow band'), false);
 expectOcr('js calibrates camera', str_contains($js, 'calibrateCamera') && str_contains($js, 'getUserMedia'), true);
 expectOcr('js fills amount', str_contains($js, 'actual_amount'), true);

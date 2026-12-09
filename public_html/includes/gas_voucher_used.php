@@ -129,6 +129,103 @@ function gasVoucherValidateActualLiters(object $voucher, $liters): ?string
     return null;
 }
 
+/** Live deploys sometimes got the mark-used PHP without migrations 066–068. */
+function gasVoucherEnsureUsedSchema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    $pdo = db()->getConnection();
+    $cols = [
+        'actual_liters' => 'DECIMAL(10,2) NULL DEFAULT NULL',
+        'actual_amount' => 'DECIMAL(12,2) NULL DEFAULT NULL',
+        'receipt_path' => 'VARCHAR(255) NULL DEFAULT NULL',
+        'receipt_no' => 'VARCHAR(80) NULL DEFAULT NULL',
+        'utilized_at' => 'DATETIME NULL DEFAULT NULL',
+        'utilized_by' => 'INT UNSIGNED NULL DEFAULT NULL',
+    ];
+    foreach ($cols as $name => $def) {
+        $st = $pdo->query('SHOW COLUMNS FROM gas_vouchers LIKE ' . $pdo->quote($name));
+        if ($st && !$st->fetch()) {
+            $pdo->exec('ALTER TABLE gas_vouchers ADD COLUMN `' . $name . '` ' . $def);
+        }
+    }
+}
+
+/**
+ * Keep the voucher station when it is already set. If live vouchers were
+ * approved before a station was required, take the posted station instead.
+ */
+function gasVoucherResolveUsedStation(object $voucher, $posted, ?array $allowed = null): array
+{
+    $station = trim((string) ($voucher->gas_station ?? ''));
+    if ($station !== '') {
+        return [$station, null];
+    }
+    $posted = trim((string) $posted);
+    if ($allowed === null) {
+        $allowed = function_exists('getActiveGasStations') ? getActiveGasStations() : [];
+    }
+    if ($posted === '' || ($allowed !== [] && !in_array($posted, $allowed, true))) {
+        return ['', 'Select the gasoline station. This voucher did not have one saved.'];
+    }
+    return [$posted, null];
+}
+
+function gasVoucherDecodeReceiptData(string $dataUrl): ?array
+{
+    if (!preg_match('#^data:(image/jpeg|image/png|image/webp|application/pdf);base64,([A-Za-z0-9+/=\s]+)$#', $dataUrl, $m)) {
+        return null;
+    }
+    $raw = base64_decode(preg_replace('/\s+/', '', $m[2]) ?? '', true);
+    if ($raw === false || $raw === '') {
+        return null;
+    }
+    $ext = match ($m[1]) {
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'application/pdf' => 'pdf',
+        default => 'jpg',
+    };
+    return ['bytes' => $raw, 'ext' => $ext];
+}
+
+/** @return array{path:?string,error:?string,had_file:bool} */
+function gasVoucherStoreReturnedReceipt(int $voucherId, array $file, string $dataUrl = ''): array
+{
+    $hasUpload = !empty($file['tmp_name'])
+        && (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+    $decoded = $dataUrl !== '' ? gasVoucherDecodeReceiptData($dataUrl) : null;
+    if (!$hasUpload && $decoded === null) {
+        return ['path' => null, 'error' => null, 'had_file' => false];
+    }
+    if (!class_exists('FileUpload', false)) {
+        require_once dirname(__DIR__) . '/classes/FileUpload.php';
+    }
+    try {
+        $handler = FileUpload::createGasVoucherReceiptHandler($voucherId);
+    } catch (Throwable $e) {
+        error_log('gas voucher receipt dir: ' . $e->getMessage());
+        return ['path' => null, 'error' => 'Could not create the receipt folder. Check uploads permissions.', 'had_file' => true];
+    }
+    if ($hasUpload) {
+        $uploaded = $handler->upload($file, 'receipt');
+        if ($uploaded === false || $uploaded === '') {
+            $msg = implode(' ', $handler->getErrors()) ?: 'Could not save the receipt. Try a smaller JPG, PNG, or PDF.';
+            return ['path' => null, 'error' => $msg, 'had_file' => true];
+        }
+        return ['path' => $uploaded, 'error' => null, 'had_file' => true];
+    }
+    $saved = $handler->saveBytes($decoded['bytes'], $decoded['ext'], 'receipt');
+    if ($saved === false || $saved === '') {
+        $msg = implode(' ', $handler->getErrors()) ?: 'Could not save the receipt photo.';
+        return ['path' => null, 'error' => $msg, 'had_file' => true];
+    }
+    return ['path' => $saved, 'error' => null, 'had_file' => true];
+}
+
 function gasVoucherUsedSettings(): object
 {
     $row = db()->fetch('SELECT * FROM gas_voucher_used_settings WHERE id = 1');
@@ -233,7 +330,7 @@ function gasVoucherReceiptOcrScripts(): string
 {
     return '<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>'
         . '<script src="' . ASSETS_PATH . '/js/receipt-ocr-lib.js?v=' . e(APP_VERSION) . '"></script>'
-        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '-nostation"></script>';
+        . '<script src="' . ASSETS_PATH . '/js/receipt-ocr.js?v=' . e(APP_VERSION) . '-livefix"></script>';
 }
 
 function gasVoucherWeeklyRecipientUsers(): array

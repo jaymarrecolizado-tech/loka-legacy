@@ -25,10 +25,13 @@
     var dateInput = form.querySelector('input[name="date_withdrawn"]');
     var litersInput = form.querySelector('input[name="actual_liters"]');
     var amountInput = form.querySelector('input[name="actual_amount"]');
+    var receiptData = form.querySelector('input[name="receipt_data"]');
     var knownStations = [];
     var stream = null;
     var torchOn = false;
     var ocrBusy = false;
+    var pendingBlob = null;
+    var sending = false;
 
     try {
         knownStations = JSON.parse(root.getAttribute('data-stations') || '[]');
@@ -67,16 +70,30 @@
     }
 
     function assignFile(file) {
-        if (!fileInput || !file) {
+        if (!file) {
             return;
         }
-        try {
-            var dt = new DataTransfer();
-            dt.items.add(file);
-            fileInput.files = dt.files;
-        } catch (e) { /* keep picked file */ }
-        fileInput.removeAttribute('required');
-        if (preview) {
+        pendingBlob = file;
+        var attached = false;
+        if (fileInput) {
+            try {
+                var dt = new DataTransfer();
+                dt.items.add(file);
+                fileInput.files = dt.files;
+                attached = !!(fileInput.files && fileInput.files.length);
+            } catch (e) { /* iOS/Safari often blocks this */ }
+            fileInput.removeAttribute('required');
+        }
+        if (!attached && receiptData && file && file.type && file.type.indexOf('image/') === 0) {
+            var reader = new FileReader();
+            reader.onload = function () {
+                receiptData.value = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+        } else if (receiptData && attached) {
+            receiptData.value = '';
+        }
+        if (preview && file.type && file.type.indexOf('image/') === 0) {
             preview.src = URL.createObjectURL(file);
             preview.classList.remove('d-none');
         }
@@ -360,6 +377,30 @@
         closeCamBtn.addEventListener('click', function () {
             stopCamera();
             setStatus('');
+        });
+    }
+    if (form && form.addEventListener) {
+        form.addEventListener('submit', function (e) {
+            if (sending) {
+                return;
+            }
+            if (ocrBusy) {
+                e.preventDefault();
+                setStatus('Still reading the receipt. Wait a second, then mark as used.');
+                return;
+            }
+            var hasFiles = fileInput && fileInput.files && fileInput.files.length;
+            if (!hasFiles && pendingBlob && receiptData && !receiptData.value) {
+                e.preventDefault();
+                setStatus('Attaching the receipt photo…');
+                var reader = new FileReader();
+                reader.onload = function () {
+                    receiptData.value = String(reader.result || '');
+                    sending = true;
+                    HTMLFormElement.prototype.submit.call(form);
+                };
+                reader.readAsDataURL(pendingBlob);
+            }
         });
     }
     window.addEventListener('pagehide', stopCamera);

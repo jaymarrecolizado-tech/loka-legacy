@@ -101,7 +101,35 @@ expect('mark-used shows a form on GET', str_contains($mark, 'Returned receipt') 
 expect('mark-used uses receipt capture partial', str_contains($mark, 'receipt-used-fields.php'), true);
 $fields = file_get_contents(dirname(__DIR__, 2) . '/public_html/pages/gas-vouchers/partials/receipt-used-fields.php');
 expect('gasoline station field is disabled on mark-used', str_contains($fields, 'disabled readonly') && str_contains($fields, 'name="gas_station"'), true);
-expect('mark-used keeps voucher station not posted station', str_contains($mark, '$voucher->gas_station'), true);
+expect('empty station can be selected on mark-used', str_contains($fields, 'Select station') && str_contains($mark, 'gasVoucherResolveUsedStation'), true);
+expect('mark-used keeps voucher station not posted station', str_contains($mark, 'gasVoucherResolveUsedStation'), true);
+expect('mark-used accepts camera fallback', str_contains($mark, 'gasVoucherStoreReturnedReceipt') && str_contains($fields, 'receipt_data'), true);
+expect('mark-used heals missing used columns', str_contains($mark, 'gasVoucherEnsureUsedSchema'), true);
+
+[$kept, $keepErr] = gasVoucherResolveUsedStation((object) ['gas_station' => 'PETROMAR'], 'SHELL', ['SHELL', 'PETROMAR']);
+expect('locked station wins', $kept, 'PETROMAR');
+expect('locked station has no error', $keepErr, null);
+[$picked, $pickErr] = gasVoucherResolveUsedStation((object) ['gas_station' => ''], 'SHELL', ['SHELL', 'PETROMAR']);
+expect('empty voucher takes posted station', $picked, 'SHELL');
+expect('posted station ok', $pickErr, null);
+[$blank, $blankErr] = gasVoucherResolveUsedStation((object) ['gas_station' => ''], '', ['SHELL']);
+expect('empty posted station rejected', $blank, '');
+expect('empty posted station errors', $blankErr !== null, true);
+
+$jpeg = 'data:image/jpeg;base64,' . base64_encode('not-a-real-jpeg-but-decodes');
+$decoded = gasVoucherDecodeReceiptData($jpeg);
+expect('receipt data decodes jpeg', is_array($decoded) && $decoded['ext'] === 'jpg', true);
+expect('bad receipt data rejected', gasVoucherDecodeReceiptData('http://evil.example/x'), null);
+
+require_once dirname(__DIR__, 2) . '/public_html/classes/FileUpload.php';
+$uploadTmp = sys_get_temp_dir() . '/loka-receipt-mime-' . getmypid();
+@mkdir($uploadTmp, 0700, true);
+$handler = new FileUpload($uploadTmp);
+expect('jpg alias is jpeg', $handler->normalizeUploadMime('image/jpg', 'jpg'), 'image/jpeg');
+expect('octet-stream jpg is jpeg', $handler->normalizeUploadMime('application/octet-stream', 'jpg'), 'image/jpeg');
+@array_map('unlink', glob($uploadTmp . '/.*') ?: []);
+@array_map('unlink', glob($uploadTmp . '/*') ?: []);
+@rmdir($uploadTmp);
 expect('view does not fatal without print helper', str_contains($create, "is_file(INCLUDES_PATH . '/gas_voucher_print.php')"), true);
 expect('view hides payment update form', str_contains($create, 'action=update-payment'), false);
 expect('verify uses already used', str_contains($verify, 'Already used'), true);
