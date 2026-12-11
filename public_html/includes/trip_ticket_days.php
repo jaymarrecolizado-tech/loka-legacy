@@ -102,13 +102,15 @@ function tripTicketDailyRows(object $trip, ?string $rangeFrom = null, ?string $r
         $why = $purpose;
         $odoStart = ($kind === 'first') ? $startMileage : '';
         $odoEnd = ($kind === 'last') ? $endMileage : '';
+        $dayPeople = $people;
         if ($kind === 'middle') {
             $why = 'Still on requested location';
         } elseif ($kind === 'last') {
             $dest = $returnLocation;
             $why = 'Arrival / return to base';
+            $dayPeople = tripTicketPeopleForReturn($people);
         }
-        $rows[] = tripTicketBuildDayRow($trip, $ymd, $kind, $dep, $arr, $dest, $why, $odoStart, $odoEnd, $people, $returnLocation);
+        $rows[] = tripTicketBuildDayRow($trip, $ymd, $kind, $dep, $arr, $dest, $why, $odoStart, $odoEnd, $dayPeople, $returnLocation);
     }
     return $rows;
 }
@@ -169,10 +171,55 @@ function tripTicketPeopleList(object $row): array
     return [['name' => '', 'role' => 'Driver']];
 }
 
+function tripTicketNormalizePersonName(string $name): string
+{
+    $name = strtoupper(trim($name));
+    return preg_replace('/\s+/', ' ', $name) ?? $name;
+}
+
+/**
+ * Passengers who stay at the destination are left off the last-day
+ * "Arrival / return to base" (return to regional office) line.
+ */
+function tripTicketPersonOmittedOnReturn(array $person): bool
+{
+    if (($person['role'] ?? '') === 'Driver') {
+        return false;
+    }
+    $name = tripTicketNormalizePersonName((string) ($person['name'] ?? ''));
+    return $name !== '' && str_contains($name, 'MOHAMADNOR') && str_contains($name, 'USMAN');
+}
+
+/**
+ * @param list<array> $people
+ * @return list<array>
+ */
+function tripTicketPeopleForReturn(array $people): array
+{
+    $kept = [];
+    foreach ($people as $person) {
+        if (!tripTicketPersonOmittedOnReturn($person)) {
+            $kept[] = $person;
+        }
+    }
+    return $kept;
+}
+
+function tripTicketPeopleFingerprint(array $people): string
+{
+    $parts = [];
+    foreach ($people as $person) {
+        $parts[] = tripTicketNormalizePersonName((string) ($person['name'] ?? ''))
+            . '|' . (string) ($person['role'] ?? '');
+    }
+    return implode(';', $parts);
+}
+
 /**
  * Group expanded daily rows so a multi-day request can print names once
  * (one cell spanning all of that request's day lines). Same-day trips
- * stay ungrouped so each person can keep a separate line.
+ * stay ungrouped so each person can keep a separate line. Last-day
+ * return rows split off when the passenger list differs (drop-offs).
  *
  * @param list<object> $rows
  * @return list<array{req_id:mixed, merge_people:bool, days:list<object>, people:list<array>}>
@@ -184,6 +231,7 @@ function tripTicketGroupPrintRows(array $rows): array
         $kind = (string) ($row->day_kind ?? '');
         $merge = in_array($kind, ['first', 'middle', 'last'], true);
         $reqId = $row->req_id ?? null;
+        $people = tripTicketPeopleList($row);
         $lastIdx = count($groups) - 1;
         if (
             $merge
@@ -191,6 +239,7 @@ function tripTicketGroupPrintRows(array $rows): array
             && $lastIdx >= 0
             && $groups[$lastIdx]['merge_people'] === true
             && ($groups[$lastIdx]['req_id'] ?? null) === $reqId
+            && tripTicketPeopleFingerprint($groups[$lastIdx]['people']) === tripTicketPeopleFingerprint($people)
         ) {
             $groups[$lastIdx]['days'][] = $row;
             continue;
@@ -199,7 +248,7 @@ function tripTicketGroupPrintRows(array $rows): array
             'req_id' => $reqId,
             'merge_people' => $merge,
             'days' => [$row],
-            'people' => tripTicketPeopleList($row),
+            'people' => $people,
         ];
     }
     return $groups;

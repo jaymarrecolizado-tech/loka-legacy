@@ -180,6 +180,71 @@ expect('workshop merged days', $mixed[1]['merge_people'] && count($mixed[1]['day
 expect('workshop names once', count($mixed[1]['people']), 4);
 expect('alvin unmerged', $mixed[2]['merge_people'], false);
 
+$dropOff = (object) [
+    'req_id' => 651,
+    'request_start' => '2026-09-21 05:00:00',
+    'request_end' => '2026-09-22 19:00:00',
+    'start_date' => '2026-09-21 05:00:00',
+    'end_date' => '2026-09-22 19:00:00',
+    'destination' => 'LGU Claveria',
+    'purpose' => 'Training',
+    'all_people' => [
+        ['name' => 'Nardo Lim', 'role' => 'Driver'],
+        ['name' => 'Joyce Ann Urdillas', 'role' => 'Passenger'],
+        ['name' => 'MOHAMADNOR USMAN G.', 'role' => 'Passenger'],
+        ['name' => 'Jaymar Recolizado', 'role' => 'Passenger'],
+    ],
+];
+$dropRows = tripTicketDailyRows($dropOff);
+expect('drop-off still two days', count($dropRows), 2);
+expect('outbound keeps Usman', count($dropRows[0]->all_people), 4);
+expect('outbound Usman name', $dropRows[0]->all_people[2]['name'], 'MOHAMADNOR USMAN G.');
+expect('return drops Usman', count($dropRows[1]->all_people), 3);
+expect('return purpose', $dropRows[1]->purpose, 'Arrival / return to base');
+$returnNames = array_column($dropRows[1]->all_people, 'name');
+expect('return has driver', in_array('Nardo Lim', $returnNames, true), true);
+expect('return has Joyce', in_array('Joyce Ann Urdillas', $returnNames, true), true);
+expect('return has Jaymar', in_array('Jaymar Recolizado', $returnNames, true), true);
+expect('return omits Usman', in_array('MOHAMADNOR USMAN G.', $returnNames, true), false);
+
+$dropGroups = tripTicketGroupPrintRows($dropRows);
+expect('drop-off splits return group', count($dropGroups), 2);
+expect('outbound group days', count($dropGroups[0]['days']), 1);
+expect('outbound group still has Usman', count($dropGroups[0]['people']), 4);
+expect('return group days', count($dropGroups[1]['days']), 1);
+expect('return group omits Usman', count($dropGroups[1]['people']), 3);
+
+$sameWithUsman = tripTicketDailyRows((object) [
+    'req_id' => 787,
+    'request_start' => '2026-10-23 06:00:00',
+    'request_end' => '2026-10-23 20:00:00',
+    'start_date' => '2026-10-23 06:00:00',
+    'end_date' => '2026-10-23 20:00:00',
+    'destination' => 'Robinsons Tuguegarao -> DICT Regional Office 2',
+    'purpose' => 'PSC XI',
+    'all_people' => [
+        ['name' => 'Danmark R. Jose', 'role' => 'Driver'],
+        ['name' => 'MOHAMADNOR USMAN G.', 'role' => 'Passenger'],
+    ],
+]);
+expect('same-day keeps Usman', count($sameWithUsman), 1);
+expect('same-day Usman still listed', count($sameWithUsman[0]->all_people), 2);
+
+$otherUsman = tripTicketDailyRows((object) [
+    'req_id' => 99,
+    'request_start' => '2026-09-21 05:00:00',
+    'request_end' => '2026-09-22 19:00:00',
+    'start_date' => '2026-09-21 05:00:00',
+    'end_date' => '2026-09-22 19:00:00',
+    'destination' => 'Isabela',
+    'purpose' => 'Training',
+    'all_people' => [
+        ['name' => 'Nardo Lim', 'role' => 'Driver'],
+        ['name' => 'Nora Usman', 'role' => 'Passenger'],
+    ],
+]);
+expect('other Usman stays on return', $otherUsman[1]->all_people[1]['name'], 'Nora Usman');
+
 $missing = tripTicketDailyRows((object) ['destination' => 'X']);
 expect('no dates', $missing, []);
 
