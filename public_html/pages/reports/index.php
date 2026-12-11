@@ -84,6 +84,23 @@ require_once INCLUDES_PATH . '/header.php';
         </div>
         <?php endif; ?>
 
+        <?php if (canViewGasVoucherUsedReport()): ?>
+        <div class="col-lg-4 col-md-6">
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=used-report" class="text-decoration-none">
+                <div class="card h-100 report-card">
+                    <div class="card-body text-center py-5">
+                        <div class="mb-3">
+                            <i class="bi bi-fuel-pump text-success fs-1"></i>
+                        </div>
+                        <h5>Weekly Gas Voucher Report</h5>
+                        <p class="text-muted mb-3">Used, approved, and disapproved vouchers for any date range (week, month, or custom), with utilization KPIs. Export CSV/PDF or email the same report.</p>
+                        <span class="badge bg-success">CSV, PDF &amp; Email</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <?php endif; ?>
+
         <?php if (isAdmin()): ?>
         <!-- Admin Reports -->
         <div class="col-lg-4 col-md-6">
@@ -102,7 +119,8 @@ require_once INCLUDES_PATH . '/header.php';
         </div>
         <?php endif; ?>
 
-        <!-- Driver Rankings (anonymous) -->
+        <?php if (canViewDriverRankings()): ?>
+        <!-- Driver Rankings (anonymous, approver+ only) -->
         <div class="col-lg-4 col-md-6">
             <a href="<?= APP_URL ?>/?page=reports&action=driver-rankings" class="text-decoration-none">
                 <div class="card h-100 report-card">
@@ -117,6 +135,7 @@ require_once INCLUDES_PATH . '/header.php';
                 </div>
             </a>
         </div>
+        <?php endif; ?>
 
         <!-- Evaluations -->
         <div class="col-lg-4 col-md-6">

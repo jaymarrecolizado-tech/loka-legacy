@@ -11,6 +11,7 @@ $pageTitle = 'Gas Vouchers';
 
 // Determine what the user can see
 $statusFilter = getSafe('status', '', 20);
+$markUsedList = $statusFilter === 'to_mark_used';
 $searchFilter = listSearchQuery();
 $dateFrom     = getSafe('date_from', '', 20);
 $dateTo       = getSafe('date_to', '', 20);
@@ -19,12 +20,14 @@ $whereClause = 'gv.deleted_at IS NULL';
 $params = [];
 
 // Non-admins see only their own vouchers unless they are approvers or Chief Admin/Finance
-if (!isAdmin() && !isMotorpool() && !isApprover() && !isChiefAdminFinance()) {
+if (!isAdmin() && !isMotorpool() && !isApprover() && !isChiefAdminFinance() && !isBudgetOfficer()) {
     $whereClause .= ' AND gv.requested_by_user_id = ?';
     $params[] = userId();
 }
 
-if ($statusFilter) {
+if ($markUsedList) {
+    $whereClause .= " AND gv.status = 'approved' AND gv.utilized_at IS NULL";
+} elseif ($statusFilter) {
     $whereClause .= ' AND gv.status = ?';
     $params[] = $statusFilter;
 }
@@ -96,10 +99,22 @@ foreach ($statusCounts as $s) {
     $counts[$s->status] = $s->cnt;
 }
 
+$toMarkRow = db()->fetch(
+    "SELECT COUNT(*) AS cnt FROM gas_vouchers
+     WHERE deleted_at IS NULL AND status = 'approved' AND utilized_at IS NULL"
+);
+$toMarkCount = (int) ($toMarkRow->cnt ?? 0);
+
 // Pending review (for OIC Motorpool / Motorpool Head)
 $pendingReviewCount = 0;
 if (isMotorpool() || isApprover() || isAdmin() || isChiefAdminFinance()) {
     $pendingReviewCount = $counts['pending_review'] ?? 0;
+}
+
+// Pending budget (Budget Officer flag pool only — Plan #31)
+$pendingBudgetCount = 0;
+if (isBudgetOfficer()) {
+    $pendingBudgetCount = $counts['pending_budget'] ?? 0;
 }
 
 // Pending approval (for Chief Admin & Finance / Admin role)
@@ -125,81 +140,118 @@ require_once INCLUDES_PATH . '/header.php';
                 <span>Gas Vouchers</span>
             </div>
         </div>
-        <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary">
-            <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if (canViewGasVoucherUsedReport()): ?>
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=used-report" class="btn btn-outline-secondary">
+                <i class="bi bi-clipboard-check me-1"></i>Weekly report
+            </a>
+            <?php endif; ?>
+            <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
+            </a>
+        </div>
     </div>
 
     <!-- Summary Cards -->
     <div class="row g-4 mb-4">
-        <?php $gvStats = [
-            ['Pending Review', $counts['pending_review'] ?? 0, 'text-warning'],
-            ['Pending Approval', $counts['pending_approval'] ?? 0, 'text-info'],
-            ['Approved', $counts['approved'] ?? 0, 'text-success'],
-            ['Total Vouchers', array_sum($counts), 'text-secondary'],
-        ]; ?>
-        <?php foreach ($gvStats as [$gvLabel, $gvVal, $gvColor]): ?>
-        <div class="col-6 col-xl-3">
-            <div class="card stat-card h-100">
+        <?php
+        $gvStats = [];
+        if (canMarkGasVoucherUsed()) {
+            $gvStats[] = ['To mark used', $toMarkCount, 'success', 'to_mark_used'];
+        }
+        $gvStats = array_merge($gvStats, [
+            ['Pending Review', $counts['pending_review'] ?? 0, 'warning', 'pending_review'],
+            ['Pending Budget', $counts['pending_budget'] ?? 0, 'primary', 'pending_budget'],
+            ['Pending Approval', $counts['pending_approval'] ?? 0, 'info', 'pending_approval'],
+            ['For Revision', $counts['revision'] ?? 0, 'warning', 'revision'],
+            ['Approved', $counts['approved'] ?? 0, 'success', 'approved'],
+            ['Total Vouchers', array_sum($counts), 'secondary', ''],
+        ]);
+        ?>
+        <?php foreach ($gvStats as [$gvLabel, $gvVal, $gvTone, $gvStatus]): ?>
+        <?php
+            $gvHref = APP_URL . '/?page=gas-vouchers' . ($gvStatus !== '' ? '&status=' . urlencode($gvStatus) : '') . '#gas-voucher-list';
+            $gvActive = ($gvStatus === '' && $statusFilter === '') || ($gvStatus !== '' && $statusFilter === $gvStatus);
+        ?>
+        <div class="col-6 col-xl">
+            <a href="<?= e($gvHref) ?>" class="card stat-card h-100 stat-card-link<?= $gvActive ? ' border border-2 border-' . e($gvTone) : '' ?>">
                 <div class="card-body">
-                    <div class="stat-value text-<?= $gvColor ?>"><?= $gvVal ?></div>
-                    <div class="stat-label"><?= $gvLabel ?></div>
+                    <div class="stat-value text-<?= e($gvTone) ?>"><?= (int) $gvVal ?></div>
+                    <div class="stat-label"><?= e($gvLabel) ?></div>
+                    <div class="stat-hint"><i class="bi bi-funnel me-1"></i>Show in table</div>
                 </div>
-            </div>
+            </a>
         </div>
         <?php endforeach; ?>
     </div>
 
     <!-- Filters -->
     <div class="card mb-4">
-        <form method="GET" class="row g-3 mb-3">
-            <input type="hidden" name="page" value="gas-vouchers">
+        <div class="card-body">
+            <form method="GET" class="row g-2 align-items-end">
+                <input type="hidden" name="page" value="gas-vouchers">
 
-            <div class="d-flex flex-column gap-2 min-w-140">
-                <label class="form-label small fw-semibold text-muted text-uppercase">Status</label>
-                <select name="status" class="form-select form-select-sm">
-                    <option value="">All</option>
-                    <option value="draft" <?= $statusFilter === 'draft' ? 'selected' : '' ?>>Draft</option>
-                    <option value="pending_review" <?= $statusFilter === 'pending_review' ? 'selected' : '' ?>>Pending Review</option>
-                    <option value="pending_approval" <?= $statusFilter === 'pending_approval' ? 'selected' : '' ?>>Pending Approval</option>
-                    <option value="approved" <?= $statusFilter === 'approved' ? 'selected' : '' ?>>Approved</option>
-                    <option value="rejected" <?= $statusFilter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
-                    <option value="cancelled" <?= $statusFilter === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
-                </select>
-            </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold text-muted text-uppercase">Status</label>
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <?php if (canMarkGasVoucherUsed()): ?>
+                        <option value="to_mark_used" <?= $markUsedList ? 'selected' : '' ?>>To mark used</option>
+                        <?php endif; ?>
+                        <option value="draft" <?= $statusFilter === 'draft' ? 'selected' : '' ?>>Draft</option>
+                        <option value="pending_review" <?= $statusFilter === 'pending_review' ? 'selected' : '' ?>>Pending Review</option>
+                        <option value="pending_budget" <?= $statusFilter === 'pending_budget' ? 'selected' : '' ?>>Pending Budget</option>
+                        <option value="pending_approval" <?= $statusFilter === 'pending_approval' ? 'selected' : '' ?>>Pending Approval</option>
+                        <option value="revision" <?= $statusFilter === 'revision' ? 'selected' : '' ?>>For Revision</option>
+                        <option value="approved" <?= $statusFilter === 'approved' ? 'selected' : '' ?>>Approved</option>
+                        <option value="rejected" <?= $statusFilter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+                        <option value="cancelled" <?= $statusFilter === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
+                    </select>
+                </div>
 
-            <?= listSearchFieldHtml($searchFilter, 'Voucher no, plate, driver, purpose...') ?>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <?= listSearchFieldHtml($searchFilter, 'Voucher no, plate, driver, purpose...') ?>
+                </div>
 
-            <div class="d-flex flex-column gap-2 min-w-140">
-                <label class="form-label small fw-semibold text-muted text-uppercase">Date From</label>
-                <input type="date" name="date_from" class="form-control form-control-sm" value="<?= e($dateFrom) ?>">
-            </div>
-            <div class="d-flex flex-column gap-2 min-w-140">
-                <label class="form-label small fw-semibold text-muted text-uppercase">Date To</label>
-                <input type="date" name="date_to" class="form-control form-control-sm" value="<?= e($dateTo) ?>">
-            </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold text-muted text-uppercase">Date From</label>
+                    <input type="date" name="date_from" class="form-control form-control-sm" value="<?= e($dateFrom) ?>">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold text-muted text-uppercase">Date To</label>
+                    <input type="date" name="date_to" class="form-control form-control-sm" value="<?= e($dateTo) ?>">
+                </div>
 
-            <?= perPageFieldHtml($pag['perPage']) ?>
+                <div class="col-6 col-md-3 col-lg-1">
+                    <?= perPageFieldHtml($pag['perPage']) ?>
+                </div>
 
-            <div class="d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm">
-                    <i class="bi bi-search me-1"></i>Filter
-                </button>
-                <a href="<?= APP_URL ?>/?page=gas-vouchers" class="btn btn-secondary btn-sm">Reset</a>
-            </div>
-        </form>
+                <div class="col-6 col-md-3 col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                        <i class="bi bi-search me-1"></i>Filter
+                    </button>
+                    <a href="<?= APP_URL ?>/?page=gas-vouchers" class="btn btn-secondary btn-sm">Reset</a>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- Vouchers Table -->
-    <div class="card">
+    <div class="card" id="gas-voucher-list">
         <?php if (empty($vouchers)): ?>
             <div class="text-center text-muted py-5 empty-state">
                 <i class="bi bi-fuel-pump fs-1 text-muted"></i>
+                <?php if ($markUsedList): ?>
+                <h3 class="mt-3 fs-5 fw-semibold">No vouchers waiting to be marked used</h3>
+                <p class="small text-muted">Approved vouchers with a returned receipt will show here.</p>
+                <a href="<?= APP_URL ?>/?page=gas-vouchers" class="btn btn-secondary mt-2">Show all</a>
+                <?php else: ?>
                 <h3 class="mt-3 fs-5 fw-semibold">No gas vouchers found</h3>
                 <p class="small text-muted">Create your first gas voucher request to get started.</p>
                 <a href="<?= APP_URL ?>/?page=gas-vouchers&action=create" class="btn btn-primary mt-2">
                     <i class="bi bi-plus-lg me-1"></i>New Gas Voucher
                 </a>
+                <?php endif; ?>
             </div>
         <?php else: ?>
             <div class="table-responsive">
@@ -249,6 +301,9 @@ require_once INCLUDES_PATH . '/header.php';
                             </td>
                             <td>
                                 <?= gasVoucherStatusBadge($v->status) ?>
+                                <?php if (!empty($v->utilized_at)): ?>
+                                <div class="small"><span class="badge bg-success">Used</span></div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
@@ -256,7 +311,7 @@ require_once INCLUDES_PATH . '/header.php';
                                        class="btn btn-sm btn btn-light text-primary" title="View">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <?php if ($v->status === 'draft' && ($v->requested_by_user_id == userId() || isAdmin())): ?>
+                                    <?php if (gasVoucherCanShowEditAction($v)): ?>
                                     <a href="<?= APP_URL ?>/?page=gas-vouchers&action=edit&id=<?= $v->id ?>"
                                        class="btn btn-sm btn btn-light" title="Edit">
                                         <i class="bi bi-pencil"></i>
@@ -268,10 +323,18 @@ require_once INCLUDES_PATH . '/header.php';
                                         <i class="bi bi-printer"></i>
                                     </a>
                                     <?php endif; ?>
+                                    <?php if (gasVoucherCanShowMarkUsedAction($v)): ?>
+                                    <a href="<?= APP_URL ?>/?page=gas-vouchers&action=mark-used&id=<?= (int) $v->id ?>"
+                                       class="btn btn-sm btn-success" title="Mark as used">
+                                        <i class="bi bi-check2-circle me-1"></i>Mark as used
+                                    </a>
+                                    <?php endif; ?>
                                     <?php if (($v->status === 'pending_review' && (isMotorpool() || isApprover() || isAdmin() || isChiefAdminFinance())) ||
+                                              ($v->status === 'pending_budget' && isBudgetOfficer()) ||
                                               ($v->status === 'pending_approval' && (isAdmin() || isMotorpool() || isChiefAdminFinance()))): ?>
                                     <a href="<?= APP_URL ?>/?page=gas-vouchers&action=approve&id=<?= $v->id ?>"
-                                       class="btn btn-sm btn btn-light text-warning" title="Process">
+                                       class="btn btn-sm btn btn-light <?= $v->status === 'pending_budget' ? 'text-primary' : 'text-warning' ?>"
+                                       title="<?= $v->status === 'pending_budget' ? 'Certify Budget' : 'Process' ?>">
                                         <i class="bi bi-check-circle"></i>
                                     </a>
                                     <?php endif; ?>

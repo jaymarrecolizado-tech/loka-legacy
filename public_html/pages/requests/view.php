@@ -5,6 +5,9 @@
 
 $requestId = (int) get('id');
 
+// Plan #44 — authority (TO) deep-link helper
+require_once INCLUDES_PATH . '/authority_link.php';
+
 // Get request with all related data
 $request = db()->fetch(
     "SELECT r.*,
@@ -18,13 +21,18 @@ $request = db()->fetch(
             appr.name as approver_name,
             mph.name as motorpool_head_name,
             dg.name as dispatch_guard_name,
-            ag.name as arrival_guard_name
+            ag.name as arrival_guard_name,
+            creator.name as created_by_name,
+            dr.user_id as assigned_driver_user_id,
+            dreq.user_id as requested_driver_user_id
      FROM requests r
      JOIN users u ON r.user_id = u.id
      JOIN departments d ON r.department_id = d.id
      LEFT JOIN vehicles v ON r.vehicle_id = v.id AND v.deleted_at IS NULL
      LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
      LEFT JOIN drivers dr ON r.driver_id = dr.id AND dr.deleted_at IS NULL
+     LEFT JOIN drivers dreq ON r.requested_driver_id = dreq.id AND dreq.deleted_at IS NULL
+     LEFT JOIN users creator ON r.created_by_user_id = creator.id
      LEFT JOIN users appr ON r.approver_id = appr.id
      LEFT JOIN users mph ON r.motorpool_head_id = mph.id
      LEFT JOIN users dg ON r.dispatch_guard_id = dg.id
@@ -37,14 +45,15 @@ if (!$request) {
     redirectWith('/?page=requests', 'danger', 'Request not found.');
 }
 
-// Check access - owner, approver+, or assigned/requested driver
+// Check access - owner, filer, approver+, assigned/requested driver, or Guard on an active/completed trip
 $isDriverOnTrip = isAssignedOrRequestedDriver($request);
-if ($request->user_id !== userId() && !isApprover() && !$isDriverOnTrip) {
+$isRequesterOrFiler = isRequestRequesterOrFiler($request);
+if (!$isRequesterOrFiler && !isApprover() && !$isDriverOnTrip && !canGuardViewActiveTrip($request)) {
     redirectWith('/?page=requests', 'danger', 'You do not have permission to view this request.');
 }
 
-// Mark notifications as read when requester or assigned driver views the request
-if ($request->user_id === userId() || $isDriverOnTrip) {
+// Mark notifications as read when requester, filer, or assigned driver views the request
+if ($isRequesterOrFiler || $isDriverOnTrip) {
     db()->update('notifications', 
         ['is_read' => 1], 
         'user_id = ? AND link LIKE ? AND is_read = 0',
@@ -54,7 +63,7 @@ if ($request->user_id === userId() || $isDriverOnTrip) {
 
 // Drivers (non-approver) may print only completed trips; others keep full print access
 $canPrintForm = isApprover()
-    || $request->user_id === userId()
+    || $isRequesterOrFiler
     || ($isDriverOnTrip && $request->status === STATUS_COMPLETED);
 
 // Get approval history
@@ -135,17 +144,27 @@ require_once INCLUDES_PATH . '/header.php';
             </a>
             <?php endif; ?>
 
-            <?php if ($request->user_id === userId() && in_array($request->status, [STATUS_PENDING, STATUS_DRAFT])): ?>
+            <?php if ($isRequesterOrFiler && in_array($request->status, [STATUS_PENDING, STATUS_DRAFT])): ?>
                 <a href="<?= APP_URL ?>/?page=requests&action=edit&id=<?= $requestId ?>"
                     class="btn btn-outline-primary me-2">
                     <i class="bi bi-pencil me-1"></i>Edit
                 </a>
             <?php endif; ?>
 
-            <?php if ($request->user_id === userId() && !in_array($request->status, [STATUS_COMPLETED, STATUS_CANCELLED])): ?>
+            <?php if ($isRequesterOrFiler && !in_array($request->status, [STATUS_COMPLETED, STATUS_CANCELLED])): ?>
                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelRequestModal">
                     <i class="bi bi-x-circle me-1"></i>Cancel Request
                 </button>
+            <?php endif; ?>
+
+            <?php
+            $vehicleApprovalType = vehicleRequestApprovalTypeForCurrentUser($request);
+            if ($vehicleApprovalType):
+            ?>
+                <a href="<?= APP_URL ?>/?page=approvals&action=view&id=<?= $requestId ?>"
+                   class="btn btn-success">
+                    <i class="bi bi-check-circle me-1"></i><?= $vehicleApprovalType === 'motorpool' ? 'Review / Approve (Motorpool)' : 'Review / Approve' ?>
+                </a>
             <?php endif; ?>
 
             <?php if (isMotorpool() && $request->status === STATUS_APPROVED): ?>
@@ -165,29 +184,32 @@ require_once INCLUDES_PATH . '/header.php';
                 <?php endif; ?>
             <?php endif; ?>
 
-            <?php if (isAdmin() && in_array($request->status, [STATUS_PENDING_MOTORPOOL, STATUS_APPROVED, STATUS_COMPLETED, STATUS_REVISION, STATUS_REJECTED])): ?>
-                <a href="<?= APP_URL ?>/?page=rollback&action=process&id=<?= $requestId ?>"
-                   class="btn btn-outline-warning" title="Roll this request back to an earlier workflow phase">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i>Rollback
-                </a>
-            <?php endif; ?>
+            <?php
+            // Plan #39 — show the count of earlier workflow stages, and hide the
+            // button entirely when there is nowhere to roll back to.
+            if (isAdmin()) {
+                require_once INCLUDES_PATH . '/rollback.php';
+                $tripRollbackTargets = rollbackTripTargets($request);
+                if ($tripRollbackTargets !== []):
+                    ?>
+                    <a href="<?= APP_URL ?>/?page=rollback&action=process&id=<?= $requestId ?>"
+                       class="btn btn-outline-warning"
+                       title="Roll back to an earlier workflow stage (<?= count($tripRollbackTargets) ?> available)">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Rollback
+                        (<?= count($tripRollbackTargets) ?>)
+                    </a>
+                <?php endif;
+            }
+            ?>
 
             <?php
-            // Manage Passengers - motorpool head (or admin / all father) can add/remove
+            // Manage Passengers - any Motorpool Head / Admin / All Father can add/remove
             // passengers while the request is approved or still on routing (before dispatch)
             $canManagePassengers = false;
             if ($request->actual_dispatch_datetime === null
-                && in_array($request->status, [STATUS_PENDING, STATUS_PENDING_MOTORPOOL, STATUS_APPROVED], true)) {
-
-                if (isAdmin() || isAllFather()) {
-                    $canManagePassengers = true;
-                } elseif (isMotorpool()) {
-                    if ($request->motorpool_head_id && $request->motorpool_head_id == userId()) {
-                        $canManagePassengers = true;
-                    } elseif (!$request->motorpool_head_id) {
-                        $canManagePassengers = true;
-                    }
-                }
+                && in_array($request->status, [STATUS_PENDING, STATUS_PENDING_MOTORPOOL, STATUS_APPROVED], true)
+                && (isAdmin() || isAllFather() || isMotorpool())) {
+                $canManagePassengers = true;
             }
             ?>
             <?php if ($canManagePassengers): ?>
@@ -305,14 +327,20 @@ require_once INCLUDES_PATH . '/header.php';
                         </div>
                         <div class="col-12">
                             <?php 
-                            // Calculate actual passenger count: requester (1) + passengers in table
-                            $actualPassengerCount = count($passengers) + 1;
+                            $showRequesterPassenger = requestRequesterIsPassenger($request);
+                            $actualPassengerCount = count($passengers) + ($showRequesterPassenger ? 1 : 0);
                             ?>
                             <label class="text-muted small">Passengers (<?= $actualPassengerCount ?>)</label>
                             <div class="mt-1">
+                                <?php if ($showRequesterPassenger): ?>
                                 <span class="badge bg-primary me-1 mb-1">
                                     <i class="bi bi-person-fill me-1"></i><?= e($request->requester_name) ?> (Requester)
                                 </span>
+                                <?php elseif (requestIsFiledOnBehalf($request)): ?>
+                                <span class="badge bg-secondary me-1 mb-1">
+                                    <i class="bi bi-person-badge me-1"></i><?= e($request->requester_name) ?> (Requester / Driver)
+                                </span>
+                                <?php endif; ?>
                                 <?php foreach ($passengers as $passenger): ?>
                                     <span class="badge bg-<?= $passenger->user_id ? 'secondary' : 'info' ?> me-1 mb-1">
                                         <i class="bi bi-person<?= $passenger->user_id ? '' : '-plus' ?> me-1"></i>
@@ -368,6 +396,14 @@ require_once INCLUDES_PATH . '/header.php';
 
             <?php require __DIR__ . '/partials/vehicle_observations.php'; ?>
 
+            <?php // Plan #41 decision 4 — Live positions on the request view, same
+            // panel + same audience gate as the Live Board. The panel renders
+            // itself only when the feature is on, the viewer may see GPS, and
+            // this request has track points. ?>
+            <?php $gpsSingleRequestId = (int) $requestId; $tableRows = [$request]; ?>
+            <?php require __DIR__ . '/../live-board/partials/gps-panel.php'; ?>
+            <?php unset($gpsSingleRequestId, $tableRows); ?>
+
             <!-- Travel Documents -->
             <?php if ($request->has_travel_order || $request->has_official_business_slip): ?>
                 <div class="card mb-4">
@@ -403,27 +439,10 @@ require_once INCLUDES_PATH . '/header.php';
                 </div>
             <?php endif; ?>
 
-            <!-- Uploaded Travel Order / OB Slip File -->
-            <?php if (!empty($request->travel_order_file)): ?>
-                <div class="card mb-4">
-                    <div class="card-header">
-                        <h5 class="mb-0"><i class="bi bi-paperclip me-2"></i>Uploaded Travel Order / OB Slip</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="d-flex align-items-center justify-content-between p-3 bg-light rounded">
-                            <div class="me-3">
-                                <div class="fw-bold"><i class="bi bi-file-earmark-text me-1"></i>
-                                    <?= e($request->travel_order_original_name ?? basename($request->travel_order_file)) ?>
-                                </div>
-                                <small class="text-muted">
-                                    Uploaded <?= $request->travel_order_uploaded_at ? e(formatDateTime($request->travel_order_uploaded_at)) : '—' ?>
-                                </small>
-                            </div>
-                            <?= fileDownloadLink($request->travel_order_file, 'Download') ?>
-                        </div>
-                    </div>
-                </div>
-            <?php endif; ?>
+            <!-- Travel documents: uploaded TO/OB file, authority TO, attached OB -->
+            <?php $travelDocsShowLateBind = true; ?>
+            <?php require __DIR__ . '/partials/travel_documents.php'; ?>
+            <?php unset($travelDocsShowLateBind); ?>
 
             <!-- Vehicle & Driver Assignment -->
             <?php if ($request->vehicle_id || $request->driver_id): ?>
@@ -679,6 +698,12 @@ require_once INCLUDES_PATH . '/header.php';
                     <div class="mt-2">
                         <span class="badge bg-light text-dark"><?= e($request->department_name) ?></span>
                     </div>
+                    <?php if (requestIsFiledOnBehalf($request)): ?>
+                    <div class="mt-3 pt-2 border-top">
+                        <div class="text-muted small">Filed by</div>
+                        <div class="fw-medium"><?= e($request->created_by_name ?: 'Colleague') ?></div>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -902,7 +927,7 @@ require_once INCLUDES_PATH . '/header.php';
 <?php endif; ?>
 
 <!-- Cancel Request Modal -->
-<?php if ($request->user_id === userId() && !in_array($request->status, [STATUS_COMPLETED, STATUS_CANCELLED])): ?>
+<?php if ($isRequesterOrFiler && !in_array($request->status, [STATUS_COMPLETED, STATUS_CANCELLED])): ?>
 <div class="modal fade" id="cancelRequestModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-danger">
