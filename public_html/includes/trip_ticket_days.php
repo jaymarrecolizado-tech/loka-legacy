@@ -39,7 +39,42 @@ function tripTicketFormatClock(?string $raw): string
 /**
  * @return list<object>
  */
-function tripTicketDailyRows(object $trip, ?string $rangeFrom = null, ?string $rangeTo = null, string $returnLocation = 'Tuguegarao City'): array
+function tripTicketDestinationHops(string $destination): array
+{
+    $parts = preg_split('/\s*->\s*/', trim($destination)) ?: [];
+    $hops = [];
+    foreach ($parts as $part) {
+        $part = trim((string) $part);
+        if ($part !== '' && $part !== '-') {
+            $hops[] = $part;
+        }
+    }
+    return $hops;
+}
+
+function tripTicketIsRegionalOfficeHop(string $dest): bool
+{
+    return str_contains(strtoupper($dest), 'REGIONAL OFFICE');
+}
+
+/**
+ * @return array{0:string,1:string}|null outbound dest, return hop
+ */
+function tripTicketSplitReturnHop(string $destination): ?array
+{
+    $hops = tripTicketDestinationHops($destination);
+    if (count($hops) < 2) {
+        return null;
+    }
+    $last = $hops[count($hops) - 1];
+    if (!tripTicketIsRegionalOfficeHop($last)) {
+        return null;
+    }
+    array_pop($hops);
+    return [implode(' -> ', $hops), $last];
+}
+
+function tripTicketDailyRows(object $trip, ?string $rangeFrom = null, ?string $rangeTo = null, string $returnLocation = 'Regional Office No. II'): array
 {
     $windowStart = tripTicketParseDay($trip->request_start ?? $trip->start_datetime ?? $trip->start_date ?? null);
     $windowEnd = tripTicketParseDay($trip->request_end ?? $trip->end_datetime ?? $trip->end_date ?? null);
@@ -62,13 +97,17 @@ function tripTicketDailyRows(object $trip, ?string $rangeFrom = null, ?string $r
     $startMileage = $trip->start_mileage ?? '';
     $endMileage = $trip->end_mileage ?? '';
 
-    if ($span === 1) {
-        return [tripTicketBuildDayRow($trip, $startDay->format('Y-m-d'), 'same_day', $dispatchAt, $arrivalAt, $destination, $purpose, $startMileage, $endMileage, $people, $returnLocation)];
-    }
-
-    // Very long windows stay one line so the printout does not explode.
-    if ($span > 45) {
-        return [tripTicketBuildDayRow($trip, $startDay->format('Y-m-d'), 'same_day', $dispatchAt, $arrivalAt, $destination, $purpose, $startMileage, $endMileage, $people, $returnLocation)];
+    if ($span === 1 || $span > 45) {
+        $ymd = $startDay->format('Y-m-d');
+        $split = ($span === 1) ? tripTicketSplitReturnHop($destination) : null;
+        if ($split !== null) {
+            [$outbound, $returnHop] = $split;
+            return [
+                tripTicketBuildDayRow($trip, $ymd, 'first', $dispatchAt, '', $outbound, $purpose, $startMileage, '', $people, $returnHop),
+                tripTicketBuildDayRow($trip, $ymd, 'last', '', $arrivalAt, $returnHop, 'Arrival / return to base', '', $endMileage, tripTicketPeopleForReturn($people), $returnHop),
+            ];
+        }
+        return [tripTicketBuildDayRow($trip, $ymd, 'same_day', $dispatchAt, $arrivalAt, $destination, $purpose, $startMileage, $endMileage, $people, $returnLocation)];
     }
 
     $clipFrom = tripTicketParseDay($rangeFrom);
@@ -152,7 +191,7 @@ function tripTicketBuildDayRow(
  * @param list<object> $trips
  * @return list<object>
  */
-function tripTicketExpandTripsToDailyRows(array $trips, ?string $rangeFrom = null, ?string $rangeTo = null, string $returnLocation = 'Tuguegarao City'): array
+function tripTicketExpandTripsToDailyRows(array $trips, ?string $rangeFrom = null, ?string $rangeTo = null, string $returnLocation = 'Regional Office No. II'): array
 {
     $out = [];
     foreach ($trips as $trip) {

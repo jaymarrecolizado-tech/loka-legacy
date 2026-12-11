@@ -58,7 +58,7 @@ expect('d1 dep', $rows[0]->departure_time, '07:26');
 expect('d1 arr blank', $rows[0]->arrival_time, '');
 expect('d1 dest', $rows[0]->destination, 'Isabela');
 expect('d1 purpose', $rows[0]->purpose, 'Ferry ARD');
-expect('d1 origin', $rows[0]->origin, 'Tuguegarao City');
+expect('d1 origin', $rows[0]->origin, 'Regional Office No. II');
 expect('d1 odo start', $rows[0]->start_mileage, 200);
 expect('d1 odo end', $rows[0]->end_mileage, '');
 expect('d1 people', count($rows[0]->all_people), 2);
@@ -79,7 +79,7 @@ expect('last kind', $last->day_kind, 'last');
 expect('last date', $last->day_date, '2026-11-15');
 expect('last dep blank', $last->departure_time, '');
 expect('last arr', $last->arrival_time, '17:05');
-expect('last dest', $last->destination, 'Tuguegarao City');
+expect('last dest', $last->destination, 'Regional Office No. II');
 expect('last origin is dest', $last->origin, 'Isabela');
 expect('last purpose', $last->purpose, 'Arrival / return to base');
 expect('last odo start blank', $last->start_mileage, '');
@@ -105,7 +105,7 @@ expect('overnight count', count($overnight), 2);
 expect('overnight first', $overnight[0]->day_kind, 'first');
 expect('overnight last', $overnight[1]->day_kind, 'last');
 expect('overnight no middle remarks', $overnight[0]->purpose, 'Night run');
-expect('overnight last dest', $overnight[1]->destination, 'Tuguegarao City');
+expect('overnight last dest', $overnight[1]->destination, 'Regional Office No. II');
 
 $long = (object) [
     'request_start' => '2026-01-01',
@@ -225,10 +225,18 @@ $sameWithUsman = tripTicketDailyRows((object) [
     'all_people' => [
         ['name' => 'Danmark R. Jose', 'role' => 'Driver'],
         ['name' => 'MOHAMADNOR USMAN G.', 'role' => 'Passenger'],
+        ['name' => 'Aries Guim', 'role' => 'Passenger'],
     ],
 ]);
-expect('same-day keeps Usman', count($sameWithUsman), 1);
-expect('same-day Usman still listed', count($sameWithUsman[0]->all_people), 2);
+expect('office-return hop splits', count($sameWithUsman), 2);
+expect('outbound hop dest', $sameWithUsman[0]->destination, 'Robinsons Tuguegarao');
+expect('outbound hop keeps Usman', count($sameWithUsman[0]->all_people), 3);
+expect('return hop dest', $sameWithUsman[1]->destination, 'DICT Regional Office 2');
+expect('return hop purpose', $sameWithUsman[1]->purpose, 'Arrival / return to base');
+expect('return hop drops Usman', count($sameWithUsman[1]->all_people), 2);
+$hopReturnNames = array_column($sameWithUsman[1]->all_people, 'name');
+expect('return hop omits Usman', in_array('MOHAMADNOR USMAN G.', $hopReturnNames, true), false);
+expect('return hop keeps Aries', in_array('Aries Guim', $hopReturnNames, true), true);
 
 $otherUsman = tripTicketDailyRows((object) [
     'req_id' => 99,
