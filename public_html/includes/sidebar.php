@@ -302,7 +302,7 @@
             <li class="nav-item">
                 <a class="nav-link <?= (get('page') === 'evaluations' && get('action') === 'motorpool') ? 'active' : '' ?>" href="<?= APP_URL ?>/?page=evaluations&action=motorpool">
                     <i class="bi bi-clipboard-star"></i>
-                    <span>Motorpool Evaluation</span>
+                    <span>Rate Drivers</span>
                 </a>
             </li>
             <?php endif; ?>
@@ -310,6 +310,14 @@
             
             <?php if (isMotorpool()): ?>
             <li class="nav-header">Administration</li>
+            <?php if (canSubmitMotorpoolDriverEval()): ?>
+            <li class="nav-item">
+                <a class="nav-link <?= (get('page') === 'evaluations' && get('action') === 'motorpool') ? 'active' : '' ?>" href="<?= APP_URL ?>/?page=evaluations&action=motorpool">
+                    <i class="bi bi-clipboard-star"></i>
+                    <span>Rate Drivers</span>
+                </a>
+            </li>
+            <?php endif; ?>
             
             <!-- Users -->
             <li class="nav-item">

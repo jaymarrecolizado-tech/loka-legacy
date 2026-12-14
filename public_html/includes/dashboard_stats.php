@@ -67,6 +67,14 @@ function dashboardStatsForUser(): array
         if ($pendingMaint > 0) {
             $actions[] = ['label' => 'Maintenance pending', 'count' => $pendingMaint, 'href' => APP_URL . '/?page=maintenance', 'tone' => 'warning'];
         }
+        if (canSubmitMotorpoolDriverEval()) {
+            $actions[] = [
+                'label' => 'Rate drivers (motorpool)',
+                'count' => null,
+                'href' => APP_URL . '/?page=evaluations&action=motorpool',
+                'tone' => 'primary',
+            ];
+        }
 
         $kpis = [
             ['label' => 'Pending Approvals', 'value' => $pendingApprovals, 'href' => APP_URL . '/?page=approvals', 'tone' => 'warning', 'icon' => 'bi-hourglass-split'],

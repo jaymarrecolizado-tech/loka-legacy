@@ -100,6 +100,9 @@ function getNavSearchItems(): array
         }
         $add('Driver Trip Extract', '/?page=reports&action=driver-trip-extract', 'bi-table', 'Reports', 'driver trip extract assigned trips ratings export csv pdf');
         $add('Evaluations', '/?page=evaluations', 'bi-star-half', 'Reports', 'evaluations driver rating feedback anonymous');
+        if (canSubmitMotorpoolDriverEval()) {
+            $add('Rate Drivers', '/?page=evaluations&action=motorpool', 'bi-clipboard-star', 'Administration', 'motorpool evaluation rate drivers ranking stars');
+        }
         if (isApprover()) {
             $add('Vehicle History', '/?page=reports&action=vehicle-history', 'bi-clock-history', 'Reports', 'vehicle history trips');
             $add('Driver Report', '/?page=reports&action=driver', 'bi-person-badge', 'Reports', 'driver report trips');
