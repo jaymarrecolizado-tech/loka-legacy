@@ -640,6 +640,9 @@ switch ($page) {
         } elseif ($action === 'rate') {
             // "Rate now" re-issue handler (page calls requireAuth() itself)
             require_once PAGES_PATH . '/evaluations/rate.php';
+        } elseif ($action === 'motorpool') {
+            requireAuth();
+            require_once PAGES_PATH . '/evaluations/motorpool.php';
         } else {
             requireReportsAccess();
             require_once PAGES_PATH . '/evaluations/index.php';

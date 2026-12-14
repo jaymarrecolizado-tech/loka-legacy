@@ -2,7 +2,7 @@
 /**
  * LOKA - Export Driver Rankings CSV (anonymous aggregates only)
  * Same ranked set + same filter set as the on-screen ranking, including the
- * fair rank score (Bayesian shrinkage) and the formula footnote.
+ * composite rank score (40% trips / 30% passenger / 30% motorpool).
  */
 
 require_once INCLUDES_PATH . '/eval_report.php';
@@ -39,19 +39,20 @@ foreach (explode("\n", evalReportScoreFormulaText($data, $f)) as $line) {
 }
 fputcsv($out, ['# Period', $f['from'] . ' to ' . $f['to']]);
 fputcsv($out, []);
-fputcsv($out, ['Rank','Driver','Evaluations','Rank Score','Avg Overall (Raw)','Avg Cleanliness (Vehicle)','Avg Behavior (Driver)','Avg Appearance (Hygiene)','Avg Safety (Driving)','Period From','Period To']);
+fputcsv($out, ['Rank','Driver','Trips','Passenger evals','Motorpool evals','Trip 40%','Passenger 30%','Motorpool 30%','Rank Score','Avg Overall (Raw)','Period From','Period To']);
 $rank = 1;
 foreach ($rows as $r) {
     fputcsv($out, [
         $rank++,
         $r->driver_name,
-        $r->eval_count,
-        number_format((float)$r->rank_score, 2),
+        (int) ($r->trip_count ?? 0),
+        (int) $r->eval_count,
+        (int) ($r->mp_eval_count ?? 0),
+        $r->trip_score !== null ? number_format((float) $r->trip_score, 2) : '',
+        $r->passenger_score !== null ? number_format((float) $r->passenger_score, 2) : '',
+        $r->motorpool_score !== null ? number_format((float) $r->motorpool_score, 2) : '',
+        $r->rank_score !== null ? number_format((float) $r->rank_score, 2) : '',
         $r->avg_overall !== null ? number_format((float)$r->avg_overall, 2) : '',
-        $r->avg_cleanliness !== null ? number_format((float)$r->avg_cleanliness, 2) : '',
-        $r->avg_behavior !== null ? number_format((float)$r->avg_behavior, 2) : '',
-        $r->avg_appearance !== null ? number_format((float)$r->avg_appearance, 2) : '',
-        $r->avg_safety !== null ? number_format((float)$r->avg_safety, 2) : '',
         $f['from'],
         $f['to']
     ]);

@@ -9,6 +9,7 @@
  */
 
 require_once INCLUDES_PATH . '/report_helpers.php';
+require_once INCLUDES_PATH . '/eval_rank_composite.php';
 
 /** Bayesian prior strength m for the rank score (IMDb-style shrinkage). */
 const EVAL_RANK_PRIOR_STRENGTH = 5;
@@ -172,23 +173,63 @@ function evalReportRankScore(int $v, float $R, ?float $C, int $m = EVAL_RANK_PRI
     return ($v / ($v + $m)) * $R + ($m / ($v + $m)) * $C;
 }
 
+require_once INCLUDES_PATH . '/motorpool_eval.php';
+
 /**
- * Per-driver ranking rows using the same 4 categories as the submit form,
- * plus a fair rank score (IMDb / Bayesian shrinkage toward the fleet mean):
+ * Assigned approved/completed trips in the ranking filters, grouped by driver.
  *
- *   score = (v / (v + m)) * R + (m / (v + m)) * C
+ * @return list<object>{driver_id,driver_name,trip_count}
+ */
+function evalReportAssignedTripCounts(array $f): array
+{
+    $sql = "r.driver_id IS NOT NULL AND r.deleted_at IS NULL AND r.status IN ('approved','completed')";
+    $params = [];
+    if (!empty($f['from_sql'])) {
+        $sql .= ' AND r.start_datetime >= ?';
+        $params[] = $f['from_sql'];
+    }
+    if (!empty($f['to_sql'])) {
+        $sql .= ' AND r.start_datetime <= ?';
+        $params[] = $f['to_sql'];
+    }
+    if ($f['driver_id'] > 0) {
+        $sql .= ' AND r.driver_id = ?';
+        $params[] = $f['driver_id'];
+    } elseif (!empty($f['self_scoped'])) {
+        $sql .= ' AND 1=0';
+    }
+    if ($f['vehicle_id'] > 0) {
+        $sql .= ' AND r.vehicle_id = ?';
+        $params[] = $f['vehicle_id'];
+    }
+    if ($f['request_id'] > 0) {
+        $sql .= ' AND r.id = ?';
+        $params[] = $f['request_id'];
+    }
+
+    return db()->fetchAll(
+        "SELECT r.driver_id, u.name AS driver_name, COUNT(*) AS trip_count
+         FROM requests r
+         LEFT JOIN drivers d ON r.driver_id = d.id AND d.deleted_at IS NULL
+         LEFT JOIN users u ON d.user_id = u.id
+         WHERE {$sql}
+         GROUP BY r.driver_id, u.name",
+        $params
+    );
+}
+
+/**
+ * Per-driver ranking: 40% trips, 30% passenger evals, 30% motorpool evals.
+ * Passenger and motorpool components use Bayesian shrinkage toward their
+ * own fleet means. Missing P or M is omitted and remaining weights
+ * renormalized. Drivers below Min evaluations with no trips go to unranked.
  *
- * R = driver raw overall average, v = evaluation count, C = fleet mean for
- * the SAME filters/period, m = EVAL_RANK_PRIOR_STRENGTH. Rank order is by
- * score, more evals as tie-break; drivers below the Min evaluations
- * threshold are returned as `unranked` (no rank number).
- *
- * @return array{ranked:list<object>,unranked:list<object>,fleet_mean:?float}
+ * @return array{ranked:list<object>,unranked:list<object>,fleet_mean:?float,mp_fleet_mean:?float,max_trips:int}
  */
 function evalReportRankings(array $f): array
 {
     [$where, $params] = evalReportWhere($f);
-    $rows = db()->fetchAll(
+    $evalRows = db()->fetchAll(
         "SELECT de.driver_id, u.name AS driver_name,
             COUNT(*) AS eval_count,
             AVG(de.overall) AS avg_overall,
@@ -215,13 +256,93 @@ function evalReportRankings(array $f): array
     $fleetMean = $fleetMean !== null ? (float) $fleetMean : null;
 
     $m = EVAL_RANK_PRIOR_STRENGTH;
+    $byId = [];
+    foreach ($evalRows as $r) {
+        $r->eval_count = (int) $r->eval_count;
+        $r->passenger_score = evalReportRankScore($r->eval_count, (float) $r->avg_overall, $fleetMean, $m);
+        $r->trip_count = 0;
+        $r->trip_score = null;
+        $r->mp_eval_count = 0;
+        $r->motorpool_score = null;
+        $byId[(int) $r->driver_id] = $r;
+    }
+
+    $tripRows = evalReportAssignedTripCounts($f);
+    $maxTrips = 0;
+    foreach ($tripRows as $t) {
+        $maxTrips = max($maxTrips, (int) $t->trip_count);
+    }
+    foreach ($tripRows as $t) {
+        $did = (int) $t->driver_id;
+        if ($did <= 0) {
+            continue;
+        }
+        if (!isset($byId[$did])) {
+            $byId[$did] = (object) [
+                'driver_id' => $did,
+                'driver_name' => $t->driver_name ?: ('Driver #' . $did),
+                'eval_count' => 0,
+                'avg_overall' => null,
+                'avg_cleanliness' => null,
+                'avg_behavior' => null,
+                'avg_appearance' => null,
+                'avg_safety' => null,
+                'passenger_score' => null,
+                'trip_count' => 0,
+                'trip_score' => null,
+                'mp_eval_count' => 0,
+                'motorpool_score' => null,
+            ];
+        }
+        $byId[$did]->trip_count = (int) $t->trip_count;
+        $byId[$did]->trip_score = evalReportTripScore((int) $t->trip_count, $maxTrips);
+    }
+
+    $mp = motorpoolEvalAverages($f);
+    foreach ($mp['rows'] as $mrow) {
+        $did = (int) $mrow->driver_id;
+        if (!isset($byId[$did])) {
+            $byId[$did] = (object) [
+                'driver_id' => $did,
+                'driver_name' => $mrow->driver_name ?: ('Driver #' . $did),
+                'eval_count' => 0,
+                'avg_overall' => null,
+                'avg_cleanliness' => null,
+                'avg_behavior' => null,
+                'avg_appearance' => null,
+                'avg_safety' => null,
+                'passenger_score' => null,
+                'trip_count' => 0,
+                'trip_score' => 0.0,
+                'mp_eval_count' => 0,
+                'motorpool_score' => null,
+            ];
+        }
+        $byId[$did]->mp_eval_count = (int) $mrow->mp_eval_count;
+        $byId[$did]->motorpool_score = $mrow->motorpool_score;
+        $byId[$did]->mp_avg_overall = $mrow->avg_overall;
+        $byId[$did]->mp_avg_cleanliness = $mrow->avg_cleanliness;
+        $byId[$did]->mp_avg_behavior = $mrow->avg_behavior;
+        $byId[$did]->mp_avg_appearance = $mrow->avg_appearance;
+        $byId[$did]->mp_avg_safety = $mrow->avg_safety;
+    }
+
     $ranked = [];
     $unranked = [];
-    foreach ($rows as $r) {
-        $v = (int) $r->eval_count;
-        $R = (float) $r->avg_overall;
-        $r->rank_score = evalReportRankScore($v, $R, $fleetMean, $m);
-        if ($v >= $f['min_eval']) {
+    foreach ($byId as $r) {
+        if ($r->trip_count > 0 && $r->trip_score === null) {
+            $r->trip_score = evalReportTripScore((int) $r->trip_count, $maxTrips);
+        }
+        if ((int) $r->trip_count === 0) {
+            $r->trip_score = 0.0;
+        }
+        $r->rank_score = evalReportCompositeScore(
+            $r->trip_score,
+            $r->passenger_score,
+            $r->motorpool_score
+        );
+        $hasWork = (int) $r->trip_count > 0 || (int) $r->eval_count > 0 || (int) $r->mp_eval_count > 0;
+        if ($r->rank_score !== null && $hasWork) {
             $ranked[] = $r;
         } else {
             $unranked[] = $r;
@@ -229,11 +350,18 @@ function evalReportRankings(array $f): array
     }
 
     $byScore = static fn(object $a, object $b): int =>
-        [$b->rank_score, $b->eval_count] <=> [$a->rank_score, $a->eval_count];
+        [$b->rank_score ?? -1, $b->eval_count, $b->trip_count]
+        <=> [$a->rank_score ?? -1, $a->eval_count, $a->trip_count];
     usort($ranked, $byScore);
     usort($unranked, $byScore);
 
-    return ['ranked' => $ranked, 'unranked' => $unranked, 'fleet_mean' => $fleetMean];
+    return [
+        'ranked' => $ranked,
+        'unranked' => $unranked,
+        'fleet_mean' => $fleetMean,
+        'mp_fleet_mean' => $mp['fleet_mean'],
+        'max_trips' => $maxTrips,
+    ];
 }
 
 /**
@@ -273,17 +401,24 @@ function evalReportScoreFormulaSpec(array $data, array $f): array
     $m = EVAL_RANK_PRIOR_STRENGTH;
     $cVal = $data['fleet_mean'] !== null ? (float) $data['fleet_mean'] : null;
     $c = $cVal !== null ? number_format($cVal, 2) : 'n/a';
-    $example = null;
-    if ($cVal !== null) {
-        $example = 'Example with the current fleet mean: v = 5, R = 4.60, C = ' . $c
-            . ' -> Score = ' . number_format(evalReportRankScore(5, 4.60, $cVal, $m), 3) . '.';
-    }
+    $maxTrips = (int) ($data['max_trips'] ?? 0);
+    $pEx = $cVal !== null ? evalReportRankScore(5, 4.60, $cVal, $m) : 4.60;
+    $tEx = evalReportTripScore(8, $maxTrips > 0 ? $maxTrips : 10);
+    $scoreEx = evalReportCompositeScore($tEx, $pEx, null);
+    $example = 'Example: 8 trips (busiest in period = ' . ($maxTrips > 0 ? $maxTrips : 10)
+        . ') -> T = ' . number_format($tEx, 2)
+        . '. Passenger v = 5, R = 4.60, C = ' . $c . ' -> P = ' . number_format($pEx, 3)
+        . '. Motorpool not yet submitted. Score = (0.40 x T + 0.30 x P) / 0.70 = '
+        . number_format((float) $scoreEx, 3) . '.';
     return [
         'm' => $m,
         'min' => (int) $f['min_eval'],
         'c' => $c,
         'overall' => 'Overall = (Cleanliness + Behavior + Appearance + Safety) / 4',
-        'score' => 'Score = (v / (v + ' . $m . ')) x R + (' . $m . ' / (v + ' . $m . ')) x C',
+        'passenger' => 'P = (v / (v + ' . $m . ')) x R + (' . $m . ' / (v + ' . $m . ')) x C',
+        'motorpool' => 'M = same formula on motorpool staff ratings (same 4 categories)',
+        'trips' => 'T = 5 x (this driver trips / most trips in this period)',
+        'score' => 'Score = 0.40 x T + 0.30 x P + 0.30 x M',
         'example' => $example,
     ];
 }
@@ -292,13 +427,16 @@ function evalReportScoreFormulaText(array $data, array $f): string
 {
     $s = evalReportScoreFormulaSpec($data, $f);
     $lines = [
-        'How Rank Score is calculated (fair ranking)',
-        $s['overall'],
+        'How Rank Score is calculated (40% trips / 30% passenger evals / 30% motorpool evals)',
         $s['score'],
-        'R = driver raw average Overall. v = evaluation count. C = fleet mean (' . $s['c']
+        $s['trips'],
+        $s['overall'],
+        $s['passenger'],
+        $s['motorpool'],
+        'R = driver raw average Overall. v = evaluation count. C = passenger fleet mean (' . $s['c']
             . ') for the same period/filters. m = ' . $s['m'] . ' (prior strength).',
-        'Sort by Score, then by more evaluations if scores tie. Fewer than ' . $s['min']
-            . ' evaluations are listed as Not ranked.',
+        'Missing passenger or motorpool ratings: that weight is dropped and the rest is renormalized so a driver is not punished for a form that has not been submitted yet. Zero trips keeps T = 0.',
+        'Sort by Score, then by more passenger evaluations, then by more trips.',
     ];
     if ($s['example'] !== null) {
         $lines[] = $s['example'];
@@ -327,17 +465,21 @@ function evalReportScoreFormulaHtml(array $data, array $f): string
     return '<div class="card mb-4">'
         . '<div class="card-header"><h6 class="mb-0"><i class="bi bi-calculator me-2"></i>How Rank Score is calculated</h6></div>'
         . '<div class="card-body">'
-        . '<p class="mb-2">Passengers rate four categories from 1–5 stars. One evaluation’s overall is their average:</p>'
-        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['overall'], ENT_QUOTES) . '</pre>'
-        . '<p class="mb-2"><strong>R</strong> is that driver’s average Overall in the current filters. '
-        . '<strong>C</strong> is the fleet mean of every Overall in those same filters (right now <strong>' . $c . '</strong>). '
-        . 'The rank score shrinks a small sample toward the fleet so one 5-star rating cannot jump the list:</p>'
+        . '<p class="mb-2">Final rank score is <strong>40% trips</strong>, <strong>30% passenger evaluations</strong>, and <strong>30% motorpool evaluations</strong>:</p>'
         . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['score'], ENT_QUOTES) . '</pre>'
+        . '<p class="mb-2">Trip volume is scaled to 1–5 against the busiest driver in the current filters:</p>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['trips'], ENT_QUOTES) . '</pre>'
+        . '<p class="mb-2">Passengers and motorpool both rate the same four categories (1–5). One evaluation’s overall is their average:</p>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['overall'], ENT_QUOTES) . '</pre>'
+        . '<p class="mb-2"><strong>P</strong> is the passenger fair score. <strong>R</strong> is that driver’s average Overall. '
+        . '<strong>C</strong> is the passenger fleet mean (right now <strong>' . $c . '</strong>). '
+        . 'A small sample is shrunk toward the fleet so one 5-star cannot jump the list. <strong>M</strong> uses the same shrinkage on motorpool staff ratings:</p>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['passenger'] . "\n" . $s['motorpool'], ENT_QUOTES) . '</pre>'
         . '<ul class="mb-0">'
-        . '<li><strong>v</strong> = this driver’s evaluation count</li>'
-        . '<li><strong>m</strong> = ' . (int) $s['m'] . ' (prior strength)</li>'
-        . '<li>Sort by Score, then by more evaluations if scores tie</li>'
-        . '<li>Fewer than ' . (int) $s['min'] . ' evaluations → “Not ranked”</li>'
+        . '<li>Missing passenger or motorpool ratings: that 30% is dropped and the rest is renormalized (drivers are not punished before motorpool has rated)</li>'
+        . '<li>Zero trips keeps T = 0 (the 40% is earned by trips)</li>'
+        . '<li><strong>v</strong> = evaluation count. <strong>m</strong> = ' . (int) $s['m'] . ' (prior strength)</li>'
+        . '<li>Sort by Score, then by more passenger evaluations, then by more trips</li>'
         . '</ul>'
         . $example
         . '</div></div>';
@@ -350,15 +492,15 @@ function evalReportWriteScoreFormulaPdf(object $pdf, array $data, array $f): voi
     $pdf->SetFont('helvetica', 'B', 10);
     $pdf->Cell(0, 6, 'How Rank Score is calculated', 0, 1);
     $pdf->SetFont('helvetica', '', 8);
-    $pdf->MultiCell(0, 4.5, 'Passengers rate Cleanliness, Behavior, Appearance, and Safety (1-5 stars). One evaluation overall is their average:', 0, 'L', false, 1);
-    $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->MultiCell(0, 5, $s['overall'], 0, 'L', false, 1);
-    $pdf->SetFont('helvetica', '', 8);
-    $pdf->MultiCell(0, 4.5, 'R is that driver\'s average Overall. C is the fleet mean of every Overall in the same filters (currently ' . $s['c'] . '). This Bayesian / IMDb-style score shrinks a small sample toward the fleet so one 5-star rating cannot jump the list:', 0, 'L', false, 1);
+    $pdf->MultiCell(0, 4.5, 'Final score is 40% trips, 30% passenger evaluations, and 30% motorpool evaluations:', 0, 'L', false, 1);
     $pdf->SetFont('helvetica', 'B', 8);
     $pdf->MultiCell(0, 5, $s['score'], 0, 'L', false, 1);
     $pdf->SetFont('helvetica', '', 8);
-    $pdf->MultiCell(0, 4.5, 'v = evaluation count. m = ' . $s['m'] . ' (prior strength). Sort by Score, then by more evaluations if scores tie. Fewer than ' . $s['min'] . ' evaluations are listed as Not ranked.', 0, 'L', false, 1);
+    $pdf->MultiCell(0, 4.5, 'T scales trip count to 1-5 against the busiest driver in this period. P and M use the same 4 categories (Cleanliness, Behavior, Appearance, Safety) and Bayesian shrinkage toward the fleet so one 5-star cannot jump the list. Missing P or M is omitted and remaining weights are renormalized. Zero trips keeps T = 0.', 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', 'B', 8);
+    $pdf->MultiCell(0, 5, $s['trips'] . '  |  ' . $s['overall'] . '  |  ' . $s['passenger'], 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', '', 8);
+    $pdf->MultiCell(0, 4.5, 'v = evaluation count. m = ' . $s['m'] . ' (prior strength). C = passenger fleet mean (currently ' . $s['c'] . '). Sort by Score, then more passenger evaluations, then more trips.', 0, 'L', false, 1);
     if ($s['example'] !== null) {
         $pdf->SetFont('helvetica', 'I', 8);
         $pdf->MultiCell(0, 4.5, $s['example'], 0, 'L', false, 1);
@@ -382,12 +524,6 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
         $byDriver[(int) $e->driver_id][] = $e;
     }
 
-    $catCell = static function (?float $avg): string {
-        $pct = $avg !== null ? (int) round(max(0.0, min(5.0, $avg)) / 5 * 100) : 0;
-        return '<div class="er-cat"><div class="er-bar"><span style="width:' . $pct . '%"></span></div>'
-            . '<small>' . ($avg !== null ? number_format($avg, 2) : '—') . '</small></div>';
-    };
-
     $detailHtml = static function (int $driverId) use ($byDriver, $h, $fmt): string {
         if (empty($byDriver[$driverId])) {
             return '';
@@ -409,11 +545,11 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
                     : '')
                 . '</div>';
         }
-        return '<tr class="er-detail-row"><td colspan="9" class="p-0 border-0"><div class="collapse er-detail" id="er-d' . $driverId . '">'
+        return '<tr class="er-detail-row"><td colspan="8" class="p-0 border-0"><div class="collapse er-detail" id="er-d' . $driverId . '">'
             . '<div class="p-2 pb-0">' . $inner . '</div></div></td></tr>';
     };
 
-    $rowHtml = static function (object $r, ?int $rank) use ($h, $fmt, $catCell, $detailHtml): string {
+    $rowHtml = static function (object $r, ?int $rank) use ($h, $fmt, $byDriver, $detailHtml): string {
         $rankCell = $rank === null
             ? '<span class="badge bg-light text-dark">—</span>'
             : ($rank === 1
@@ -425,6 +561,9 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
                         : '<span class="badge bg-light text-dark">' . $rank . '</span>')));
         $did = (int) $r->driver_id;
         $evals = $byDriver[$did] ?? [];
+        $mpNote = ((int) ($r->mp_eval_count ?? 0)) > 0
+            ? $fmt($r->motorpool_score ?? null)
+            : '—';
         return '<tr>'
             . '<td>' . $rankCell . '</td>'
             . '<td><button class="btn btn-sm btn-link p-0 me-1 text-decoration-none" type="button"'
@@ -432,19 +571,19 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
             . ' aria-expanded="false" title="Show individual evaluations"><i class="bi bi-caret-down-fill"></i></button>'
             . '<strong>' . $h($r->driver_name) . '</strong>'
             . (!empty($evals) ? ' <small class="text-muted">(' . count($evals) . ')</small>' : '') . '</td>'
+            . '<td class="text-center">' . (int) ($r->trip_count ?? 0) . '</td>'
             . '<td class="text-center">' . (int) $r->eval_count . '</td>'
+            . '<td class="text-center text-muted">' . $fmt($r->trip_score ?? null) . '</td>'
+            . '<td class="text-center text-muted">' . $fmt($r->passenger_score ?? null) . '</td>'
+            . '<td class="text-center text-muted">' . $mpNote . '</td>'
             . '<td class="text-center"><span class="badge bg-primary">' . $fmt($r->rank_score) . '</span></td>'
-            . '<td class="text-center text-muted">' . $fmt($r->avg_overall) . '</td>'
-            . '<td>' . $catCell($r->avg_cleanliness !== null ? (float) $r->avg_cleanliness : null) . '</td>'
-            . '<td>' . $catCell($r->avg_behavior !== null ? (float) $r->avg_behavior : null) . '</td>'
-            . '<td>' . $catCell($r->avg_appearance !== null ? (float) $r->avg_appearance : null) . '</td>'
-            . '<td>' . $catCell($r->avg_safety !== null ? (float) $r->avg_safety : null) . '</td>'
             . '</tr>' . $detailHtml($did);
     };
 
-    $head = '<tr><th style="width:52px;">Rank</th><th>Driver</th><th class="text-center">Evals</th>'
-        . '<th class="text-center">Rank score</th><th class="text-center">Raw avg</th>'
-        . '<th>Cleanliness</th><th>Behavior</th><th>Appearance</th><th>Safety</th></tr>';
+    $head = '<tr><th style="width:52px;">Rank</th><th>Driver</th>'
+        . '<th class="text-center">Trips</th><th class="text-center">P evals</th>'
+        . '<th class="text-center">Trip 40%</th><th class="text-center">Passenger 30%</th>'
+        . '<th class="text-center">Motorpool 30%</th><th class="text-center">Score</th></tr>';
 
     $html = '<style>'
         . '.er-cat{display:flex;align-items:center;gap:6px;}'
@@ -457,7 +596,7 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
     if (empty($data['ranked']) && empty($data['unranked'])) {
         return $html . evalReportScoreFormulaHtml($data, $f)
             . '<div class="card"><div class="card-body text-center py-5 text-muted">'
-            . '<i class="bi bi-inbox fs-1"></i><p class="mt-2 mb-0">No submitted evaluations for this period.</p></div></div>';
+            . '<i class="bi bi-inbox fs-1"></i><p class="mt-2 mb-0">No drivers with trips or evaluations in this period.</p></div></div>';
     }
 
     $html .= evalReportScoreFormulaHtml($data, $f)
@@ -473,7 +612,7 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
 
     if (!empty($data['unranked'])) {
         $html .= '<div class="card mb-4"><div class="card-header"><h6 class="mb-0 text-muted">'
-            . '<i class="bi bi-hourglass-split me-2"></i>Not ranked (too few evaluations)</h6></div>'
+            . '<i class="bi bi-hourglass-split me-2"></i>Not ranked</h6></div>'
             . '<div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0 align-middle">'
             . '<thead class="table-light">' . $head . '</thead><tbody>';
         foreach ($data['unranked'] as $r) {

@@ -45,6 +45,7 @@ class Database
         'vehicle_observation_photos',
         'trip_confirmations',
         'driver_evaluations',
+        'motorpool_driver_evaluations',
         'ob_requests',
         'ob_approvals',
         'ob_request_participants',

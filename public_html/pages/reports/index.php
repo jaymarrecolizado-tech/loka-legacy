@@ -129,7 +129,7 @@ require_once INCLUDES_PATH . '/header.php';
                             <i class="bi bi-trophy text-warning fs-1"></i>
                         </div>
                         <h5>Driver Rankings</h5>
-                        <p class="text-muted mb-3">Anonymous passenger evaluations — per-driver averages, GRAB-like rankings</p>
+                        <p class="text-muted mb-3">40% trips, 30% passenger evals, 30% motorpool evals — anonymous passengers</p>
                         <span class="badge bg-warning text-dark"><i class="bi bi-shield-lock me-1"></i>Anonymous</span>
                     </div>
                 </div>

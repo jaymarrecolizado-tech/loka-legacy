@@ -17,7 +17,11 @@ function evalReportPdfDriverSeed(int $driverId, string $name, ?object $ranked): 
         'driver_name' => $name !== '' ? $name : ('Driver #' . $driverId),
         'trip_count' => 0,
         'eval_count' => $ranked !== null ? (int) $ranked->eval_count : 0,
+        'mp_eval_count' => $ranked !== null ? (int) ($ranked->mp_eval_count ?? 0) : 0,
         'rank_score' => $ranked !== null ? $ranked->rank_score : null,
+        'trip_score' => $ranked !== null ? ($ranked->trip_score ?? null) : null,
+        'passenger_score' => $ranked !== null ? ($ranked->passenger_score ?? null) : null,
+        'motorpool_score' => $ranked !== null ? ($ranked->motorpool_score ?? null) : null,
         'avg_overall' => $ranked !== null ? $ranked->avg_overall : null,
         'avg_cleanliness' => $ranked !== null ? $ranked->avg_cleanliness : null,
         'avg_behavior' => $ranked !== null ? $ranked->avg_behavior : null,
@@ -183,8 +187,8 @@ function evalReportPdfWriteRankingTable(object $pdf, array $rows): void
     $pdf->MultiCell(
         0,
         4,
-        'Every driver with assigned trips or submitted evaluations in this period. '
-        . 'Ranked by score (best first). Unrated drivers follow, sorted by trip count. Rank number is — when there are no evaluations.',
+        'Every driver with assigned trips or evaluations in this period. '
+        . 'Score = 40% trips + 30% passenger evals + 30% motorpool evals. Missing passenger or motorpool ratings are omitted and remaining weights renormalized.',
         0,
         'L',
         false,
@@ -198,8 +202,8 @@ function evalReportPdfWriteRankingTable(object $pdf, array $rows): void
         return;
     }
 
-    $columns = ['Rank', 'Driver', 'Trips', 'Evals', 'Score', 'Overall', 'Cleanliness', 'Behavior', 'Appearance', 'Safety'];
-    $colWidths = [14, 58, 16, 16, 18, 18, 24, 24, 24, 24];
+    $columns = ['Rank', 'Driver', 'Trips', 'P evals', 'Trip 40%', 'Pass 30%', 'MP 30%', 'Score'];
+    $colWidths = [16, 70, 20, 22, 28, 28, 28, 24];
 
     $writeHeader = static function () use ($pdf, $columns, $colWidths): void {
         $pdf->SetFont('helvetica', 'B', 8);
@@ -235,12 +239,10 @@ function evalReportPdfWriteRankingTable(object $pdf, array $rows): void
             (string) $row->driver_name,
             (string) (int) $row->trip_count,
             (string) (int) $row->eval_count,
+            $fmt(isset($row->trip_score) && $row->trip_score !== null ? (float) $row->trip_score : null),
+            $fmt(isset($row->passenger_score) && $row->passenger_score !== null ? (float) $row->passenger_score : null),
+            $fmt(isset($row->motorpool_score) && $row->motorpool_score !== null ? (float) $row->motorpool_score : null),
             $fmt($row->rank_score !== null ? (float) $row->rank_score : null),
-            $fmt($row->avg_overall !== null ? (float) $row->avg_overall : null),
-            $fmt($row->avg_cleanliness !== null ? (float) $row->avg_cleanliness : null),
-            $fmt($row->avg_behavior !== null ? (float) $row->avg_behavior : null),
-            $fmt($row->avg_appearance !== null ? (float) $row->avg_appearance : null),
-            $fmt($row->avg_safety !== null ? (float) $row->avg_safety : null),
         ];
         foreach ($cells as $i => $val) {
             $pdf->Cell($colWidths[$i], 6, $val, 1, 0, $i === 1 ? 'L' : 'C', true);

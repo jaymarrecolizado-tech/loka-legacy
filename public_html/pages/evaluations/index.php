@@ -34,6 +34,9 @@ require_once INCLUDES_PATH . '/header.php';
             <?php if (canViewDriverRankings()): ?>
             <a href="<?= APP_URL ?>/?page=reports&action=driver-rankings" class="btn btn-primary"><i class="bi bi-trophy me-1"></i>Driver Rankings</a>
             <?php endif; ?>
+            <?php if (canSubmitMotorpoolDriverEval()): ?>
+            <a href="<?= APP_URL ?>/?page=evaluations&action=motorpool" class="btn btn-outline-warning"><i class="bi bi-clipboard-star me-1"></i>Motorpool evaluation</a>
+            <?php endif; ?>
             <a href="<?= APP_URL ?>/?page=reports&action=driver-trip-extract&from=<?= e($f['from']) ?>&to=<?= e($f['to']) ?>" class="btn btn-outline-secondary"><i class="bi bi-table me-1"></i>Trip Extract</a>
         </div>
     </div>

@@ -293,11 +293,19 @@
             </li>
             <!-- Evaluations -->
             <li class="nav-item">
-                <a class="nav-link <?= activeMenu('evaluations') ?>" href="<?= APP_URL ?>/?page=evaluations">
+                <a class="nav-link <?= (get('page') === 'evaluations' && get('action') !== 'motorpool') ? 'active' : '' ?>" href="<?= APP_URL ?>/?page=evaluations">
                     <i class="bi bi-star-half"></i>
                     <span>Evaluations</span>
                 </a>
             </li>
+            <?php if (canSubmitMotorpoolDriverEval()): ?>
+            <li class="nav-item">
+                <a class="nav-link <?= (get('page') === 'evaluations' && get('action') === 'motorpool') ? 'active' : '' ?>" href="<?= APP_URL ?>/?page=evaluations&action=motorpool">
+                    <i class="bi bi-clipboard-star"></i>
+                    <span>Motorpool Evaluation</span>
+                </a>
+            </li>
+            <?php endif; ?>
             <?php endif; ?>
             
             <?php if (isMotorpool()): ?>

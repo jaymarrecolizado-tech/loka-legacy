@@ -267,6 +267,15 @@ function canViewDriverRankings(): bool
 }
 
 /**
+ * Motorpool Head and above (hasRole motorpool) may submit the monthly
+ * staff evaluation that is 30% of driver ranking.
+ */
+function canSubmitMotorpoolDriverEval(): bool
+{
+    return isMotorpool();
+}
+
+/**
  * Gate for the Driver Rankings screen and its CSV export (fleet-wide rows).
  * The shared evaluations PDF keeps requireEvalReportAccess(): self-scoped
  * drivers legitimately export their own rows through it.

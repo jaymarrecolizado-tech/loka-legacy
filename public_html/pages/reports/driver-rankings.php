@@ -2,12 +2,9 @@
 /**
  * LOKA - Driver Rankings Report (Anonymous evaluations, GRAB-like)
  *
- * Fair ranking: Bayesian rank score shrunk toward the fleet mean
- * (score = (v/(v+m))·R + (m/(v+m))·C), ranked by score with more evals as
- * tie-break. Drivers below the Min evaluations threshold are listed
- * separately ("Not ranked"). Grouped top-10 chart (overall + 4 categories),
- * expandable per-evaluation breakdown per driver. Rater identity is never
- * shown.
+ * Composite ranking: 40% trips, 30% passenger evals, 30% motorpool evals.
+ * Passenger and motorpool components use Bayesian shrinkage. Grouped top-10
+ * chart of the three components + final score. Passenger identities never shown.
  */
 
 require_once INCLUDES_PATH . '/eval_report.php';
@@ -36,12 +33,15 @@ require_once INCLUDES_PATH . '/header.php';
                 <li class="breadcrumb-item"><a href="<?= APP_URL ?>/?page=reports">Reports</a></li>
                 <li class="breadcrumb-item active">Driver Rankings</li>
             </ol></nav>
-            <small class="text-muted"><i class="bi bi-shield-lock me-1"></i>Anonymous — passenger identities never shown. Ranked by fair score (formula below), not raw average.</small>
+            <small class="text-muted"><i class="bi bi-shield-lock me-1"></i>Anonymous passengers. Score = 40% trips + 30% passenger evals + 30% motorpool evals (formula below).</small>
         </div>
         <div class="d-flex gap-3 align-items-center flex-wrap">
             <?= evalReportPdfExportHtml($f) ?>
             <?php if (!empty($data['ranked'])): ?>
                 <a href="<?= e($csvUrl) ?>" class="btn btn-outline-success"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Export CSV</a>
+            <?php endif; ?>
+            <?php if (canSubmitMotorpoolDriverEval()): ?>
+                <a href="<?= APP_URL ?>/?page=evaluations&action=motorpool" class="btn btn-outline-warning"><i class="bi bi-clipboard-star me-1"></i>Motorpool evaluation</a>
             <?php endif; ?>
             <a href="<?= APP_URL ?>/?page=evaluations" class="btn btn-outline-primary"><i class="bi bi-star me-1"></i>Evaluations</a>
         </div>
@@ -57,7 +57,7 @@ require_once INCLUDES_PATH . '/header.php';
 
     <?php if (!empty($chartDrivers)): ?>
     <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0"><i class="bi bi-bar-chart me-2"></i>Top <?= count($chartDrivers) ?> — Overall + 4 Categories</h6></div>
+        <div class="card-header"><h6 class="mb-0"><i class="bi bi-bar-chart me-2"></i>Top <?= count($chartDrivers) ?> — Score + 40/30/30 components</h6></div>
         <div class="card-body"><canvas id="rankingChart" height="110"></canvas></div>
     </div>
     <?php endif; ?>
@@ -75,11 +75,10 @@ require_once INCLUDES_PATH . '/header.php';
 <?php
 $chartData = array_map(static fn($r): array => [
     'name' => $r->driver_name,
-    'avg_overall' => $r->avg_overall !== null ? round((float) $r->avg_overall, 2) : null,
-    'avg_cleanliness' => $r->avg_cleanliness !== null ? round((float) $r->avg_cleanliness, 2) : null,
-    'avg_behavior' => $r->avg_behavior !== null ? round((float) $r->avg_behavior, 2) : null,
-    'avg_appearance' => $r->avg_appearance !== null ? round((float) $r->avg_appearance, 2) : null,
-    'avg_safety' => $r->avg_safety !== null ? round((float) $r->avg_safety, 2) : null,
+    'rank_score' => $r->rank_score !== null ? round((float) $r->rank_score, 2) : null,
+    'trip_score' => $r->trip_score !== null ? round((float) $r->trip_score, 2) : null,
+    'passenger_score' => $r->passenger_score !== null ? round((float) $r->passenger_score, 2) : null,
+    'motorpool_score' => $r->motorpool_score !== null ? round((float) $r->motorpool_score, 2) : null,
 ], $chartDrivers);
 ?>
 <script>
@@ -97,11 +96,10 @@ document.addEventListener('DOMContentLoaded', function(){
         data: {
             labels: labels,
             datasets: [
-                ds('Overall', 'avg_overall', 'rgba(13,110,253,0.85)'),
-                ds('Cleanliness', 'avg_cleanliness', 'rgba(25,135,84,0.75)'),
-                ds('Behavior', 'avg_behavior', 'rgba(255,193,7,0.75)'),
-                ds('Appearance', 'avg_appearance', 'rgba(220,53,69,0.65)'),
-                ds('Safety', 'avg_safety', 'rgba(108,117,125,0.75)')
+                ds('Score', 'rank_score', 'rgba(13,110,253,0.90)'),
+                ds('Trips 40%', 'trip_score', 'rgba(25,135,84,0.75)'),
+                ds('Passenger 30%', 'passenger_score', 'rgba(255,193,7,0.80)'),
+                ds('Motorpool 30%', 'motorpool_score', 'rgba(111,66,193,0.75)')
             ]
         },
         options: {
