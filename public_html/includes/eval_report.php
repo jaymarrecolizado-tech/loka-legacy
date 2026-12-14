@@ -158,6 +158,21 @@ function evalReportTripsWhere(array $f): array
 }
 
 /**
+ * Fair rank score: shrink a driver's raw average toward the fleet mean.
+ * score = (v / (v + m)) * R + (m / (v + m)) * C
+ */
+function evalReportRankScore(int $v, float $R, ?float $C, int $m = EVAL_RANK_PRIOR_STRENGTH): float
+{
+    if ($v < 0) {
+        $v = 0;
+    }
+    if ($C === null || ($v + $m) === 0) {
+        return $R;
+    }
+    return ($v / ($v + $m)) * $R + ($m / ($v + $m)) * $C;
+}
+
+/**
  * Per-driver ranking rows using the same 4 categories as the submit form,
  * plus a fair rank score (IMDb / Bayesian shrinkage toward the fleet mean):
  *
@@ -205,9 +220,7 @@ function evalReportRankings(array $f): array
     foreach ($rows as $r) {
         $v = (int) $r->eval_count;
         $R = (float) $r->avg_overall;
-        $r->rank_score = $fleetMean !== null
-            ? ($v / ($v + $m)) * $R + ($m / ($v + $m)) * $fleetMean
-            : $R;
+        $r->rank_score = evalReportRankScore($v, $R, $fleetMean, $m);
         if ($v >= $f['min_eval']) {
             $ranked[] = $r;
         } else {
@@ -261,6 +274,43 @@ function evalReportScoreFootnote(array $data, array $f): string
         . '/(v+' . EVAL_RANK_PRIOR_STRENGTH . '))×C — R = raw average, v = evaluation count, C = fleet mean ('
         . $c . ') for the same period/filters, m = ' . EVAL_RANK_PRIOR_STRENGTH
         . '. Drivers with fewer than ' . (int) $f['min_eval'] . ' evaluations are listed separately and not ranked.';
+}
+
+/**
+ * Visible formula card for Driver Rankings (and the Evaluations table).
+ */
+function evalReportScoreFormulaHtml(array $data, array $f): string
+{
+    $m = EVAL_RANK_PRIOR_STRENGTH;
+    $min = (int) $f['min_eval'];
+    $cVal = $data['fleet_mean'] !== null ? (float) $data['fleet_mean'] : null;
+    $c = $cVal !== null ? number_format($cVal, 2) : 'n/a';
+    $example = '';
+    if ($cVal !== null) {
+        $vEx = 5;
+        $rEx = 4.60;
+        $sEx = evalReportRankScore($vEx, $rEx, $cVal, $m);
+        $example = '<p class="mb-0 mt-3 text-muted">Example with the current fleet mean: '
+            . 'v = ' . $vEx . ', R = ' . number_format($rEx, 2) . ', C = ' . $c
+            . ' → <strong>Score = ' . number_format($sEx, 3) . '</strong>.</p>';
+    }
+    return '<div class="card mb-4">'
+        . '<div class="card-header"><h6 class="mb-0"><i class="bi bi-calculator me-2"></i>How Rank Score is calculated</h6></div>'
+        . '<div class="card-body">'
+        . '<p class="mb-2">Passengers rate four categories from 1–5 stars. One evaluation’s overall is their average:</p>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3 mb-md-3" style="white-space:pre-wrap;">Overall = (Cleanliness + Behavior + Appearance + Safety) ÷ 4</pre>'
+        . '<p class="mb-2"><strong>R</strong> is that driver’s average Overall in the current filters. '
+        . '<strong>C</strong> is the fleet mean of every Overall in those same filters (right now <strong>' . htmlspecialchars($c, ENT_QUOTES) . '</strong>). '
+        . 'The rank score shrinks a small sample toward the fleet so one 5-star rating cannot jump the list:</p>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">Score = (v ÷ (v + ' . $m . ')) × R + (' . $m . ' ÷ (v + ' . $m . ')) × C</pre>'
+        . '<ul class="mb-0">'
+        . '<li><strong>v</strong> = this driver’s evaluation count</li>'
+        . '<li><strong>m</strong> = ' . $m . ' (prior strength)</li>'
+        . '<li>Sort by Score, then by more evaluations if scores tie</li>'
+        . '<li>Fewer than ' . $min . ' evaluations → “Not ranked”</li>'
+        . '</ul>'
+        . $example
+        . '</div></div>';
 }
 
 /**
@@ -352,11 +402,13 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
         . '</style>';
 
     if (empty($data['ranked']) && empty($data['unranked'])) {
-        return $html . '<div class="card"><div class="card-body text-center py-5 text-muted">'
+        return $html . evalReportScoreFormulaHtml($data, $f)
+            . '<div class="card"><div class="card-body text-center py-5 text-muted">'
             . '<i class="bi bi-inbox fs-1"></i><p class="mt-2 mb-0">No submitted evaluations for this period.</p></div></div>';
     }
 
-    $html .= '<div class="card mb-4"><div class="card-header d-flex justify-content-between align-items-center">'
+    $html .= evalReportScoreFormulaHtml($data, $f)
+        . '<div class="card mb-4"><div class="card-header d-flex justify-content-between align-items-center">'
         . '<h5 class="mb-0"><i class="bi bi-trophy me-2"></i>Rankings (' . count($data['ranked']) . ' drivers)</h5>'
         . '<small class="text-muted">Ranked by score — click a driver to expand individual evaluations</small></div>'
         . '<div class="card-body p-0"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">'
@@ -376,9 +428,6 @@ function evalReportRankTableHtml(array $data, array $evalRows, array $f): string
         }
         $html .= '</tbody></table></div></div></div>';
     }
-
-    $html .= '<p class="small text-muted mb-4"><i class="bi bi-calculator me-1"></i>'
-        . $h(evalReportScoreFootnote($data, $f)) . '</p>';
 
     return $html;
 }

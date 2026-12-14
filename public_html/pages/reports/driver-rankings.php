@@ -36,7 +36,7 @@ require_once INCLUDES_PATH . '/header.php';
                 <li class="breadcrumb-item"><a href="<?= APP_URL ?>/?page=reports">Reports</a></li>
                 <li class="breadcrumb-item active">Driver Rankings</li>
             </ol></nav>
-            <small class="text-muted"><i class="bi bi-shield-lock me-1"></i>Anonymous — passenger identities never shown. Ranked by fair score, not raw average.</small>
+            <small class="text-muted"><i class="bi bi-shield-lock me-1"></i>Anonymous — passenger identities never shown. Ranked by fair score (formula below), not raw average.</small>
         </div>
         <div class="d-flex gap-3 align-items-center flex-wrap">
             <?= evalReportPdfExportHtml($f) ?>
