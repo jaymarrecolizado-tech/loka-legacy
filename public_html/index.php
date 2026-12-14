@@ -348,10 +348,14 @@ switch ($page) {
         requireRole(ROLE_MOTORPOOL);
         if ($action === 'create') {
             requireRole(ROLE_ADMIN);
-            require_once PAGES_PATH . '/users/create.php';
+            require_once is_file(PAGES_PATH . '/users_create.php')
+                ? PAGES_PATH . '/users_create.php'
+                : PAGES_PATH . '/users/create.php';
         } elseif ($action === 'edit') {
             requireRole(ROLE_ADMIN);
-            require_once PAGES_PATH . '/users/edit.php';
+            require_once is_file(PAGES_PATH . '/users_edit.php')
+                ? PAGES_PATH . '/users_edit.php'
+                : PAGES_PATH . '/users/edit.php';
         } elseif ($action === 'toggle') {
             requireRole(ROLE_ADMIN);
             require_once PAGES_PATH . '/users/toggle.php';

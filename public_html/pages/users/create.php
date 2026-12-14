@@ -84,11 +84,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $userId = db()->insert('users', $insertData);
 
             if (defined('LOKA_CHANNELS') && function_exists('channelSetAdminBinding')) {
-                foreach (LOKA_CHANNELS as $plChannel) {
-                    $plChatId = trim(postSafe($plChannel . '_chat_id', '', 100));
-                    if ($plChatId !== '') {
-                        channelSetAdminBinding((int) $userId, $plChannel, $plChatId);
+                try {
+                    foreach (LOKA_CHANNELS as $plChannel) {
+                        $plChatId = trim(postSafe($plChannel . '_chat_id', '', 100));
+                        if ($plChatId !== '') {
+                            channelSetAdminBinding((int) $userId, $plChannel, $plChatId);
+                        }
                     }
+                } catch (Throwable $e) {
+                    error_log('user channel bindings create: ' . $e->getMessage());
                 }
             }
 
@@ -227,22 +231,22 @@ require_once INCLUDES_PATH . '/header.php';
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-12">
-                                <label class="form-label d-block">Messenger chat IDs <span class="text-muted fw-normal">(Plan #35 — optional)</span></label>
-                                <div class="row g-2">
-                                    <div class="col-md-6">
-                                        <label class="form-label small mb-1">Telegram chat ID</label>
-                                        <input type="text" class="form-control form-control-sm" name="telegram_chat_id"
-                                               value="<?= e(postSafe('telegram_chat_id', '', 100)) ?>" placeholder="e.g. 123456789">
-                                    </div>
-                                </div>
-                                <small class="text-muted">Set to deliver LOKA alerts over that messenger. Users can also self-link from their Profile.</small>
-                            </div>
                         </div>
                         <hr class="my-4">
                         <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Create
                             User</button>
                         <a href="<?= APP_URL ?>/?page=users" class="btn btn-outline-secondary">Cancel</a>
+                        <div class="mt-4">
+                            <label class="form-label d-block">Messenger chat IDs <span class="text-muted fw-normal">(optional)</span></label>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small mb-1">Telegram chat ID</label>
+                                    <input type="text" class="form-control form-control-sm" name="telegram_chat_id"
+                                           value="<?= e(postSafe('telegram_chat_id', '', 100)) ?>" placeholder="e.g. 123456789">
+                                </div>
+                            </div>
+                            <small class="text-muted">Set to deliver LOKA alerts over that messenger. Users can also self-link from their Profile.</small>
+                        </div>
                     </form>
                 </div>
             </div>

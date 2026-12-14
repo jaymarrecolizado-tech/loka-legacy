@@ -139,20 +139,30 @@ function channelSaveSetting(string $channel, string $key, string $value, string 
 /** Current binding for a user + channel, or null. */
 function channelGetBinding(int $userId, string $channel): ?object
 {
-    $row = db()->fetch(
-        "SELECT * FROM user_channel_bindings WHERE user_id = ? AND channel = ? LIMIT 1",
-        [$userId, $channel]
-    );
-    return $row ?: null;
+    try {
+        $row = db()->fetch(
+            "SELECT * FROM user_channel_bindings WHERE user_id = ? AND channel = ? LIMIT 1",
+            [$userId, $channel]
+        );
+        return $row ?: null;
+    } catch (Throwable $e) {
+        error_log('channelGetBinding: ' . $e->getMessage());
+        return null;
+    }
 }
 
 /** All bindings for a user. */
 function channelGetBindings(int $userId): array
 {
-    return db()->fetchAll(
-        "SELECT * FROM user_channel_bindings WHERE user_id = ? ORDER BY channel",
-        [$userId]
-    );
+    try {
+        return db()->fetchAll(
+            "SELECT * FROM user_channel_bindings WHERE user_id = ? ORDER BY channel",
+            [$userId]
+        ) ?: [];
+    } catch (Throwable $e) {
+        error_log('channelGetBindings: ' . $e->getMessage());
+        return [];
+    }
 }
 
 /** Find the user bound to a channel chat id (webhook command handling). */
