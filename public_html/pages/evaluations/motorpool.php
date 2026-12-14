@@ -9,7 +9,7 @@ requireMotorpoolEvalAccess();
 
 $pageTitle = 'Rate Drivers';
 $periodYm = motorpoolEvalNormalizePeriod((string) (isset($_POST['period_ym']) ? post('period_ym', '') : get('period_ym', date('Y-m'))));
-$drivers = motorpoolEvalDrivers();
+$drivers = motorpoolEvalDrivers($periodYm);
 $evaluatorId = (int) (currentUser()->id ?? 0);
 $saved = motorpoolEvalMineForPeriod($evaluatorId, $periodYm);
 $criteria = motorpoolEvalCriteria();
@@ -96,7 +96,7 @@ require_once INCLUDES_PATH . '/header.php';
                 <li class="breadcrumb-item"><a href="<?= APP_URL ?>">Dashboard</a></li>
                 <li class="breadcrumb-item active">Motorpool evaluation</li>
             </ol></nav>
-            <p class="text-muted mb-0 mt-2">Same 4 categories as passenger evaluations. This is <strong>30% of Driver Rankings</strong>. Rate every driver for <strong><?= e($periodLabel) ?></strong> — you can come back and change a score this month.</p>
+            <p class="text-muted mb-0 mt-2">Same 4 categories as passenger evaluations. This is <strong>30% of Driver Rankings</strong>. Drivers are listed in <strong>ranking order for <?= e($periodLabel) ?></strong>. You can come back and change a score this month.</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <?php if (canViewDriverRankings()): ?>
@@ -139,7 +139,22 @@ require_once INCLUDES_PATH . '/header.php';
             ?>
             <div class="card mb-3">
                 <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <strong><?= e($d->name) ?></strong>
+                    <span class="d-flex align-items-center gap-2 flex-wrap">
+                        <?php
+                        $rank = isset($d->rank) ? (int) $d->rank : 0;
+                        if ($rank === 1): ?>
+                            <span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>1</span>
+                        <?php elseif ($rank === 2): ?>
+                            <span class="badge bg-secondary">2</span>
+                        <?php elseif ($rank === 3): ?>
+                            <span class="badge text-white" style="background:#cd7f32;">3</span>
+                        <?php elseif ($rank > 0): ?>
+                            <span class="badge bg-light text-dark">#<?= $rank ?></span>
+                        <?php else: ?>
+                            <span class="badge bg-light text-muted">Unranked</span>
+                        <?php endif; ?>
+                        <strong><?= e($d->name) ?></strong>
+                    </span>
                     <?php if ($mine): ?>
                         <span class="badge bg-success">Saved <?= e(date('M j, Y g:i A', strtotime((string) $mine->updated_at))) ?> · <?= e(number_format((float) $mine->overall, 2)) ?> / 5</span>
                     <?php else: ?>

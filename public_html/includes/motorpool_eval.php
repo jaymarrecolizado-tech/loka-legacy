@@ -61,13 +61,14 @@ function motorpoolEvalNormalizePeriod(?string $ym): string
 }
 
 /**
- * Active drivers for the monthly form.
+ * Active drivers for the monthly form, in Driver Rankings order for that month
+ * (ranked first, then unranked, then anyone not yet in the ranking list).
  *
  * @return list<object>
  */
-function motorpoolEvalDrivers(): array
+function motorpoolEvalDrivers(?string $periodYm = null): array
 {
-    return db()->fetchAll(
+    $drivers = db()->fetchAll(
         "SELECT d.id, u.name
          FROM drivers d
          JOIN users u ON d.user_id = u.id AND u.deleted_at IS NULL
@@ -75,6 +76,76 @@ function motorpoolEvalDrivers(): array
          ORDER BY u.name ASC
          LIMIT 500"
     );
+    if ($periodYm === null || $drivers === [] || !function_exists('evalReportRankings')) {
+        return $drivers;
+    }
+    $ts = strtotime($periodYm . '-01');
+    if ($ts === false) {
+        return $drivers;
+    }
+    $f = [
+        'from' => date('Y-m-d', $ts),
+        'to' => date('Y-m-t', $ts),
+        'from_sql' => date('Y-m-d 00:00:00', $ts),
+        'to_sql' => date('Y-m-t 23:59:59', $ts),
+        'driver_id' => 0,
+        'vehicle_id' => 0,
+        'request_id' => 0,
+        'min_eval' => 2,
+        'self_scoped' => false,
+    ];
+    try {
+        $data = evalReportRankings($f);
+        return motorpoolEvalOrderDrivers($drivers, $data['ranked'] ?? [], $data['unranked'] ?? []);
+    } catch (Throwable $e) {
+        error_log('motorpoolEvalDrivers ranking sort: ' . $e->getMessage());
+        return $drivers;
+    }
+}
+
+/**
+ * @param list<object> $drivers objects with id + name
+ * @param list<object> $ranked ranking rows with driver_id
+ * @param list<object> $unranked ranking rows with driver_id
+ * @return list<object>
+ */
+function motorpoolEvalOrderDrivers(array $drivers, array $ranked, array $unranked): array
+{
+    $pos = [];
+    $rankNo = [];
+    $i = 0;
+    $n = 1;
+    foreach ($ranked as $r) {
+        $id = (int) ($r->driver_id ?? 0);
+        if ($id <= 0 || isset($pos[$id])) {
+            continue;
+        }
+        $pos[$id] = $i++;
+        $rankNo[$id] = $n++;
+    }
+    foreach ($unranked as $r) {
+        $id = (int) ($r->driver_id ?? 0);
+        if ($id <= 0 || isset($pos[$id])) {
+            continue;
+        }
+        $pos[$id] = $i++;
+    }
+    foreach ($drivers as $d) {
+        $id = (int) $d->id;
+        $d->rank = $rankNo[$id] ?? null;
+        if (!isset($pos[$id])) {
+            $pos[$id] = $i++;
+        }
+    }
+    usort($drivers, static function (object $a, object $b) use ($pos): int {
+        $pa = $pos[(int) $a->id] ?? PHP_INT_MAX;
+        $pb = $pos[(int) $b->id] ?? PHP_INT_MAX;
+        if ($pa !== $pb) {
+            return $pa <=> $pb;
+        }
+        return strcasecmp((string) $a->name, (string) $b->name);
+    });
+    return $drivers;
 }
 
 /**
