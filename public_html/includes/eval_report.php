@@ -746,7 +746,7 @@ function evalReportPdfExportHtml(array $f): string
         <input type="hidden" name="page" value="reports">
         <input type="hidden" name="action" value="export-driver-evaluations-pdf">
         ' . $hidden . '
-        <label class="form-check mb-0 small text-nowrap"><input class="form-check-input" type="checkbox" name="include_remarks" value="1"> Include comments</label>
+        <label class="form-check mb-0 small text-nowrap"><input class="form-check-input" type="checkbox" name="include_remarks" value="1" checked> Include comments</label>
         <button type="submit" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf me-1"></i>Export PDF</button>
     </form>';
 }
