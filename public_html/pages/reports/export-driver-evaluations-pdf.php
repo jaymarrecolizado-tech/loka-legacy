@@ -128,6 +128,8 @@ foreach ($categoryRows as [$label, $avg]) {
 }
 $pdf->Ln(3);
 
+evalReportWriteScoreFormulaPdf($pdf, $rankData, $f);
+
 // ---------------------------------------------------------------------
 // Full ranking table
 // ---------------------------------------------------------------------
@@ -180,10 +182,6 @@ if (empty($rankings)) {
         $pdf->Ln();
         $fill = !$fill;
     }
-
-    $pdf->Ln(2);
-    $pdf->SetFont('helvetica', 'I', 7);
-    $pdf->MultiCell(0, 4, evalReportScoreFootnote($rankData, $f), 0, 'L', false, 1);
 }
 
 // ---------------------------------------------------------------------

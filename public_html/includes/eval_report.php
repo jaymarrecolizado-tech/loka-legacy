@@ -264,16 +264,54 @@ function evalReportDriverEvalRows(array $f, int $limit = 2000): array
 }
 
 /**
- * Formula footnote for the fair ranking (rendered under the tables and
- * repeated in CSV/PDF exports).
+ * Shared formula copy for screen, PDF, and CSV.
+ *
+ * @return array{m:int,min:int,c:string,overall:string,score:string,example:?string}
+ */
+function evalReportScoreFormulaSpec(array $data, array $f): array
+{
+    $m = EVAL_RANK_PRIOR_STRENGTH;
+    $cVal = $data['fleet_mean'] !== null ? (float) $data['fleet_mean'] : null;
+    $c = $cVal !== null ? number_format($cVal, 2) : 'n/a';
+    $example = null;
+    if ($cVal !== null) {
+        $example = 'Example with the current fleet mean: v = 5, R = 4.60, C = ' . $c
+            . ' -> Score = ' . number_format(evalReportRankScore(5, 4.60, $cVal, $m), 3) . '.';
+    }
+    return [
+        'm' => $m,
+        'min' => (int) $f['min_eval'],
+        'c' => $c,
+        'overall' => 'Overall = (Cleanliness + Behavior + Appearance + Safety) / 4',
+        'score' => 'Score = (v / (v + ' . $m . ')) x R + (' . $m . ' / (v + ' . $m . ')) x C',
+        'example' => $example,
+    ];
+}
+
+function evalReportScoreFormulaText(array $data, array $f): string
+{
+    $s = evalReportScoreFormulaSpec($data, $f);
+    $lines = [
+        'How Rank Score is calculated (fair ranking)',
+        $s['overall'],
+        $s['score'],
+        'R = driver raw average Overall. v = evaluation count. C = fleet mean (' . $s['c']
+            . ') for the same period/filters. m = ' . $s['m'] . ' (prior strength).',
+        'Sort by Score, then by more evaluations if scores tie. Fewer than ' . $s['min']
+            . ' evaluations are listed as Not ranked.',
+    ];
+    if ($s['example'] !== null) {
+        $lines[] = $s['example'];
+    }
+    return implode("\n", $lines);
+}
+
+/**
+ * Formula footnote for the fair ranking (CSV/PDF one-liners).
  */
 function evalReportScoreFootnote(array $data, array $f): string
 {
-    $c = $data['fleet_mean'] !== null ? number_format($data['fleet_mean'], 2) : 'n/a';
-    return 'Rank score = (v/(v+' . EVAL_RANK_PRIOR_STRENGTH . '))×R + (' . EVAL_RANK_PRIOR_STRENGTH
-        . '/(v+' . EVAL_RANK_PRIOR_STRENGTH . '))×C — R = raw average, v = evaluation count, C = fleet mean ('
-        . $c . ') for the same period/filters, m = ' . EVAL_RANK_PRIOR_STRENGTH
-        . '. Drivers with fewer than ' . (int) $f['min_eval'] . ' evaluations are listed separately and not ranked.';
+    return str_replace("\n", ' — ', evalReportScoreFormulaText($data, $f));
 }
 
 /**
@@ -281,36 +319,51 @@ function evalReportScoreFootnote(array $data, array $f): string
  */
 function evalReportScoreFormulaHtml(array $data, array $f): string
 {
-    $m = EVAL_RANK_PRIOR_STRENGTH;
-    $min = (int) $f['min_eval'];
-    $cVal = $data['fleet_mean'] !== null ? (float) $data['fleet_mean'] : null;
-    $c = $cVal !== null ? number_format($cVal, 2) : 'n/a';
-    $example = '';
-    if ($cVal !== null) {
-        $vEx = 5;
-        $rEx = 4.60;
-        $sEx = evalReportRankScore($vEx, $rEx, $cVal, $m);
-        $example = '<p class="mb-0 mt-3 text-muted">Example with the current fleet mean: '
-            . 'v = ' . $vEx . ', R = ' . number_format($rEx, 2) . ', C = ' . $c
-            . ' → <strong>Score = ' . number_format($sEx, 3) . '</strong>.</p>';
-    }
+    $s = evalReportScoreFormulaSpec($data, $f);
+    $c = htmlspecialchars($s['c'], ENT_QUOTES);
+    $example = $s['example'] !== null
+        ? '<p class="mb-0 mt-3 text-muted">' . htmlspecialchars($s['example'], ENT_QUOTES) . '</p>'
+        : '';
     return '<div class="card mb-4">'
         . '<div class="card-header"><h6 class="mb-0"><i class="bi bi-calculator me-2"></i>How Rank Score is calculated</h6></div>'
         . '<div class="card-body">'
         . '<p class="mb-2">Passengers rate four categories from 1–5 stars. One evaluation’s overall is their average:</p>'
-        . '<pre class="bg-light border rounded px-3 py-2 mb-3 mb-md-3" style="white-space:pre-wrap;">Overall = (Cleanliness + Behavior + Appearance + Safety) ÷ 4</pre>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['overall'], ENT_QUOTES) . '</pre>'
         . '<p class="mb-2"><strong>R</strong> is that driver’s average Overall in the current filters. '
-        . '<strong>C</strong> is the fleet mean of every Overall in those same filters (right now <strong>' . htmlspecialchars($c, ENT_QUOTES) . '</strong>). '
+        . '<strong>C</strong> is the fleet mean of every Overall in those same filters (right now <strong>' . $c . '</strong>). '
         . 'The rank score shrinks a small sample toward the fleet so one 5-star rating cannot jump the list:</p>'
-        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">Score = (v ÷ (v + ' . $m . ')) × R + (' . $m . ' ÷ (v + ' . $m . ')) × C</pre>'
+        . '<pre class="bg-light border rounded px-3 py-2 mb-3" style="white-space:pre-wrap;">' . htmlspecialchars($s['score'], ENT_QUOTES) . '</pre>'
         . '<ul class="mb-0">'
         . '<li><strong>v</strong> = this driver’s evaluation count</li>'
-        . '<li><strong>m</strong> = ' . $m . ' (prior strength)</li>'
+        . '<li><strong>m</strong> = ' . (int) $s['m'] . ' (prior strength)</li>'
         . '<li>Sort by Score, then by more evaluations if scores tie</li>'
-        . '<li>Fewer than ' . $min . ' evaluations → “Not ranked”</li>'
+        . '<li>Fewer than ' . (int) $s['min'] . ' evaluations → “Not ranked”</li>'
         . '</ul>'
         . $example
         . '</div></div>';
+}
+
+/** Write the formula block into a TCPDF report (no extra pages). */
+function evalReportWriteScoreFormulaPdf(object $pdf, array $data, array $f): void
+{
+    $s = evalReportScoreFormulaSpec($data, $f);
+    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->Cell(0, 6, 'How Rank Score is calculated', 0, 1);
+    $pdf->SetFont('helvetica', '', 8);
+    $pdf->MultiCell(0, 4.5, 'Passengers rate Cleanliness, Behavior, Appearance, and Safety (1-5 stars). One evaluation overall is their average:', 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', 'B', 8);
+    $pdf->MultiCell(0, 5, $s['overall'], 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', '', 8);
+    $pdf->MultiCell(0, 4.5, 'R is that driver\'s average Overall. C is the fleet mean of every Overall in the same filters (currently ' . $s['c'] . '). This Bayesian / IMDb-style score shrinks a small sample toward the fleet so one 5-star rating cannot jump the list:', 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', 'B', 8);
+    $pdf->MultiCell(0, 5, $s['score'], 0, 'L', false, 1);
+    $pdf->SetFont('helvetica', '', 8);
+    $pdf->MultiCell(0, 4.5, 'v = evaluation count. m = ' . $s['m'] . ' (prior strength). Sort by Score, then by more evaluations if scores tie. Fewer than ' . $s['min'] . ' evaluations are listed as Not ranked.', 0, 'L', false, 1);
+    if ($s['example'] !== null) {
+        $pdf->SetFont('helvetica', 'I', 8);
+        $pdf->MultiCell(0, 4.5, $s['example'], 0, 'L', false, 1);
+    }
+    $pdf->Ln(2);
 }
 
 /**

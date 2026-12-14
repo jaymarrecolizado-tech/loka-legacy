@@ -265,11 +265,8 @@ if (empty($trips)) {
         $fill = !$fill;
     }
 
-    if ($rankData['fleet_mean'] !== null) {
-        $pdf->Ln(2);
-        $pdf->SetFont('helvetica', 'I', 7);
-        $pdf->MultiCell(0, 4, evalReportScoreFootnote($rankData, $f), 0, 'L', false, 1);
-    }
+    $pdf->Ln(2);
+    evalReportWriteScoreFormulaPdf($pdf, $rankData, $f);
 }
 
 $pdf->Ln(3);

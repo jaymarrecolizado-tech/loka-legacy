@@ -46,8 +46,8 @@ $out = fopen('php://output', 'w');
 fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
 fputcsv($out, ['# Driver Trip Extract', $f['from'] . ' to ' . $f['to']]);
 fputcsv($out, ['# Scope', 'Assigned drivers/trips, status approved/completed; includes trips with no ratings yet']);
-if ($rankData['fleet_mean'] !== null) {
-    fputcsv($out, ['# ' . evalReportScoreFootnote($rankData, $f)]);
+foreach (explode("\n", evalReportScoreFormulaText($rankData, $f)) as $line) {
+    fputcsv($out, ['# ' . $line]);
 }
 fputcsv($out, []);
 

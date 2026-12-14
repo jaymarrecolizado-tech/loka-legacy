@@ -34,7 +34,9 @@ header('Expires: 0');
 $out = fopen('php://output', 'w');
 // BOM for Excel
 fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
-fputcsv($out, ['# ' . evalReportScoreFootnote($data, $f)]);
+foreach (explode("\n", evalReportScoreFormulaText($data, $f)) as $line) {
+    fputcsv($out, ['# ' . $line]);
+}
 fputcsv($out, ['# Period', $f['from'] . ' to ' . $f['to']]);
 fputcsv($out, []);
 fputcsv($out, ['Rank','Driver','Evaluations','Rank Score','Avg Overall (Raw)','Avg Cleanliness (Vehicle)','Avg Behavior (Driver)','Avg Appearance (Hygiene)','Avg Safety (Driving)','Period From','Period To']);

@@ -245,9 +245,7 @@ require_once INCLUDES_PATH . '/header.php';
         </div>
     </div>
 
-    <?php if ($rankData['fleet_mean'] !== null): ?>
-    <p class="small text-muted"><i class="bi bi-calculator me-1"></i><?= $h(evalReportScoreFootnote($rankData, $f)) ?></p>
-    <?php endif; ?>
+    <?= evalReportScoreFormulaHtml($rankData, $f) ?>
 </div>
 
 <?php require_once INCLUDES_PATH . '/footer.php'; ?>
