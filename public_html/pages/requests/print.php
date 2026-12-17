@@ -10,6 +10,9 @@ $requestId = (int) get('id');
 $request = db()->fetch(
     "SELECT r.*, 
             u.name as requester_name, u.email as requester_email, u.phone as requester_phone,
+            creator.name as created_by_name,
+            dreq.user_id as requested_driver_user_id,
+            dr.user_id as assigned_driver_user_id,
             d.name as department_name,
             v.plate_number, v.make, v.model as vehicle_model,
             vt.name as vehicle_type,
@@ -21,6 +24,8 @@ $request = db()->fetch(
      LEFT JOIN vehicles v ON r.vehicle_id = v.id AND v.deleted_at IS NULL
      LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
      LEFT JOIN drivers dr ON r.driver_id = dr.id AND dr.deleted_at IS NULL
+     LEFT JOIN drivers dreq ON r.requested_driver_id = dreq.id AND dreq.deleted_at IS NULL
+     LEFT JOIN users creator ON r.created_by_user_id = creator.id
      WHERE r.id = ? AND r.deleted_at IS NULL",
     [$requestId]
 );
@@ -31,12 +36,13 @@ if (!$request) {
 
 // Check access - requester, approvers, motorpool, guards, admin, or assigned/requested driver
 $isDriverOnTrip = isAssignedOrRequestedDriver($request);
-if ($request->user_id !== userId() && !isApprover() && !isGuard() && !isMotorpool() && !isAdmin() && !$isDriverOnTrip) {
+$isRequesterOrFiler = isRequestRequesterOrFiler($request);
+if (!$isRequesterOrFiler && !isApprover() && !isGuard() && !isMotorpool() && !isAdmin() && !$isDriverOnTrip) {
     redirectWith('/?page=requests', 'danger', 'You do not have permission to view this request.');
 }
 
 // Non-approver drivers may print only completed trips they belong to
-if ($isDriverOnTrip && !isApprover() && $request->user_id !== userId() && $request->status !== STATUS_COMPLETED) {
+if ($isDriverOnTrip && !isApprover() && !$isRequesterOrFiler && $request->status !== STATUS_COMPLETED) {
     redirectWith(
         '/?page=requests&action=view&id=' . $requestId,
         'warning',
@@ -471,6 +477,12 @@ if (!empty($assignmentHistory)) {
                     <span class="label">Email:</span>
                     <span class="value"><?= e($request->requester_email) ?></span>
                 </div>
+                <?php if (requestIsFiledOnBehalf($request)): ?>
+                <div class="row">
+                    <span class="label">Filed by:</span>
+                    <span class="value print-name"><?= e(strtoupper($request->created_by_name ?: 'COLLEAGUE')) ?></span>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -501,10 +513,16 @@ if (!empty($assignmentHistory)) {
                 <div class="row">
                     <span class="label">Passengers:</span>
                     <span class="value">
-                        <span class="print-name"><?= e(strtoupper($request->requester_name)) ?> (REQUESTER)</span><?php if (!empty($passengers)): ?>,
-                            <?= implode(', ', array_map(function ($p) {
-                                return e(mb_convert_case($p->name ?: $p->guest_name, MB_CASE_TITLE, 'UTF-8')); }, $passengers)) ?>
-                        <?php endif; ?>
+                        <?php
+                        $printPeople = [];
+                        if (requestRequesterIsPassenger($request)) {
+                            $printPeople[] = e(strtoupper($request->requester_name)) . ' (REQUESTER)';
+                        }
+                        foreach ($passengers as $p) {
+                            $printPeople[] = e(mb_convert_case($p->name ?: $p->guest_name, MB_CASE_TITLE, 'UTF-8'));
+                        }
+                        echo $printPeople !== [] ? implode(', ', $printPeople) : 'None';
+                        ?>
                     </span>
                 </div>
                 <?php if ($request->notes): ?>

@@ -90,11 +90,14 @@ define('SECURITY_HEADERS', [
 // Content Security Policy (adjust for your CDN domains)
 define('CSP_POLICY', implode('; ', [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://code.jquery.com https://cdn.datatables.net",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://code.jquery.com https://cdn.datatables.net",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.datatables.net https://fonts.googleapis.com",
     "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: blob: https:",
     "connect-src 'self' https://cdn.jsdelivr.net",
+    "worker-src 'self' blob: https://cdn.jsdelivr.net",
+    "child-src 'self' blob: https://cdn.jsdelivr.net",
+    "media-src 'self' blob:",
     "frame-ancestors 'none'",
     "form-action 'self'",
     "base-uri 'self'"

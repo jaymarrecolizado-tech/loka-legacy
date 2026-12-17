@@ -5,7 +5,7 @@
  * Dedicated page for guards to view completed trips for reference and audit
  */
 
-requireRole(ROLE_GUARD);
+requireGuardDashboardAccess();
 
 $pageTitle = 'Completed Trips';
 
@@ -30,12 +30,11 @@ $sql = "SELECT r.*,
      LEFT JOIN users driver_user ON dr.user_id = driver_user.id
      LEFT JOIN users dispatch_guard ON r.dispatch_guard_id = dispatch_guard.id
      LEFT JOIN users arrival_guard ON r.arrival_guard_id = arrival_guard.id
-     WHERE r.status = 'approved'
-     AND r.actual_dispatch_datetime IS NOT NULL
+     WHERE r.status IN (?, ?)
      AND r.actual_arrival_datetime IS NOT NULL
      AND r.deleted_at IS NULL";
 
-$params = [];
+$params = guardVisibleRequestStatuses();
 
 // Apply date range filter
 $sql .= " AND DATE(r.actual_arrival_datetime) BETWEEN ? AND ?";

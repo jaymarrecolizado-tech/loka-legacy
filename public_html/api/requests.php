@@ -35,8 +35,8 @@ try {
                 exit;
             }
 
-            // Verify ownership
-            if ($request->user_id != userId()) {
+            // Verify ownership — requester or the colleague who filed it
+            if (!isRequestRequesterOrFiler($request)) {
                 echo json_encode([
                     'success' => false,
                     'message' => 'Unauthorized'

@@ -387,6 +387,15 @@ if ($__verifyUrl) {
             min-height: 50px;
         }
 
+        .tbl-trip td.people-span {
+            vertical-align: top;
+            padding: 2px 3px;
+        }
+
+        .tbl-trip td.people-span .person-line + .person-line {
+            margin-top: 2px;
+        }
+
         /* Text wrapping for specific columns */
         .tbl-trip col.c-dest,
         .tbl-trip col.c-proj,
@@ -413,7 +422,17 @@ if ($__verifyUrl) {
             background: transparent;
             box-sizing: border-box;
             display: block;
+            /* Plan #29: never paint scrollbar chrome (screen or PDF) */
+            overflow: hidden !important;
+            scrollbar-width: none;              /* Firefox */
+            -ms-overflow-style: none;           /* old Edge/IE */
             }
+
+        .tbl-trip textarea.auto-expand::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+            display: none;                      /* Chromium / Safari */
+        }
 
         .tbl-trip textarea.auto-expand::placeholder {
             color: #ccc;
@@ -423,20 +442,33 @@ if ($__verifyUrl) {
         .tbl-trip textarea {
             overflow: hidden;
             resize: none;
+            min-height: 22px;
+            height: auto;
         }
 
         @media print {
             .tbl-trip textarea {
                 -webkit-appearance: none;
                 appearance: none;
-                overflow: visible !important;
-                height: auto !important;
+                /* Plan #29: hidden beats visible in Chromium PDF — a visible
+                   box taller than its content paints scrollbar chrome */
+                overflow: hidden !important;
+                height: auto !important;      /* size from the rows attribute */
+                max-height: none !important;  /* never clip mid-text */
                 white-space: pre-wrap !important;
                 word-break: break-word !important;
+                scrollbar-width: none;
+                -ms-overflow-style: none;
+                field-sizing: content;        /* progressive: size to content where supported */
             }
             .tbl-trip textarea.auto-expand {
-                overflow: visible !important;
-                height: auto !important;
+                overflow: hidden !important;
+                max-height: none !important;
+            }
+            .tbl-trip textarea.auto-expand::-webkit-scrollbar {
+                width: 0;
+                height: 0;
+                display: none;
             }
             .tbl-trip td {
                 height: auto !important;
@@ -570,6 +602,47 @@ if ($__verifyUrl) {
 
             .tbl-trip td {
                 padding: 0 !important;
+            }
+
+            /* Empty pad rows: keep the grid, drop placeholder / native date chrome */
+            input::placeholder,
+            textarea::placeholder {
+                color: transparent !important;
+                opacity: 0 !important;
+            }
+
+            input.print-empty,
+            textarea.print-empty {
+                visibility: hidden !important;
+            }
+
+            input.print-empty[type="date"],
+            input.print-empty[type="time"] {
+                color: transparent !important;
+                -webkit-text-fill-color: transparent !important;
+                caret-color: transparent !important;
+            }
+
+            input.print-empty[type="date"]::-webkit-datetime-edit,
+            input.print-empty[type="date"]::-webkit-datetime-edit-fields-wrapper,
+            input.print-empty[type="date"]::-webkit-datetime-edit-text,
+            input.print-empty[type="date"]::-webkit-datetime-edit-month-field,
+            input.print-empty[type="date"]::-webkit-datetime-edit-day-field,
+            input.print-empty[type="date"]::-webkit-datetime-edit-year-field,
+            input.print-empty[type="time"]::-webkit-datetime-edit,
+            input.print-empty[type="time"]::-webkit-datetime-edit-fields-wrapper,
+            input.print-empty[type="time"]::-webkit-datetime-edit-text,
+            input.print-empty[type="time"]::-webkit-datetime-edit-hour-field,
+            input.print-empty[type="time"]::-webkit-datetime-edit-minute-field,
+            input.print-empty[type="time"]::-webkit-datetime-edit-ampm-field {
+                color: transparent !important;
+                -webkit-text-fill-color: transparent !important;
+            }
+
+            input.print-empty[type="date"]::-webkit-calendar-picker-indicator,
+            input.print-empty[type="time"]::-webkit-calendar-picker-indicator {
+                display: none !important;
+                opacity: 0 !important;
             }
         }
 
@@ -824,7 +897,7 @@ if ($__verifyUrl) {
         <a href="<?= APP_URL ?>/" class="btn btn-reset" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><span>🏠</span> Home</a>
         <a href="<?= APP_URL ?>/?page=my-trip-tickets" class="btn btn-reset" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">← Back to My Trip Tickets</a>
         <a href="<?= APP_URL ?>/?page=my-trip-tickets&action=generate-summary" class="btn btn-reset" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">↩ Generate</a>
-        <button class="btn btn-print" onclick="if(validateTicket()) window.print()">🖨 Print / Save PDF</button>
+        <button class="btn btn-print" onclick="if(validateTicket()) { resizeTripTextareas(); markEmptyDateTimesForPrint(); requestAnimationFrame(function () { window.print(); }); }">🖨 Print / Save PDF</button>
         <button class="btn btn-reset" onclick="resetForm()">↺ Clear Form</button>
     </div>
     <?php if ($__verifyUrl): ?>
@@ -943,22 +1016,78 @@ if ($__verifyUrl) {
                 <tbody id="tripBody">
                     <?php
                     $tripRowCount = 0;
-                    foreach ($trips as $i => $t):
-                        $peopleCount = count($t->all_people);
-                        $tripRowCount += $peopleCount;
+                    $detailTrips = $tripRows ?? $trips;
+                    $printGroups = function_exists('tripTicketGroupPrintRows')
+                        ? tripTicketGroupPrintRows($detailTrips)
+                        : array_map(static function ($row) {
+                            $people = function_exists('tripTicketPeopleList')
+                                ? tripTicketPeopleList($row)
+                                : ((!empty($row->all_people) && is_array($row->all_people)) ? $row->all_people : [['name' => '', 'role' => 'Driver']]);
+                            return [
+                                'merge_people' => false,
+                                'days' => [$row],
+                                'people' => $people,
+                            ];
+                        }, $detailTrips);
 
-                        foreach ($t->all_people as $personIdx => $person):
+                    $tripRowClock = static function (object $t): array {
+                        $rowDate = $t->day_date ?? (strtotime((string) ($t->start_date ?? '')) ? date('Y-m-d', strtotime($t->start_date)) : '');
+                        $depTime = $t->departure_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->start_date)));
+                        $arrTime = $t->arrival_time ?? (isset($t->day_kind) ? '' : date('H:i', strtotime((string) $t->end_date)));
+                        return [$rowDate, $depTime, $arrTime];
+                    };
+
+                    foreach ($printGroups as $group):
+                        $peopleList = $group['people'] ?: [['name' => '', 'role' => 'Driver']];
+                        if (!empty($group['merge_people'])):
+                            $dayCount = count($group['days']);
+                            foreach ($group['days'] as $dayIdx => $t):
+                                $tripRowCount++;
+                                [$rowDate, $depTime, $arrTime] = $tripRowClock($t);
+                    ?>
+                        <tr>
+                            <td><input type="date" value="<?= e($rowDate) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $depTime) ?>"></td>
+                            <td><input type="time" value="<?= e((string) $arrTime) ?>"></td>
+                            <td><input type="text" placeholder="km" value="<?= e((string) ($t->start_mileage ?? '')) ?>"></td>
+                            <td><input type="text" placeholder="km" value="<?= e((string) ($t->end_mileage ?? '')) ?>"></td>
+                            <td><textarea class="left auto-expand" placeholder="Destination" rows="<?= tripTicketTextareaRows($t->destination, 22) ?>"><?= e($t->destination) ?></textarea></td>
+                            <td><textarea class="left auto-expand" placeholder="Purpose" rows="<?= tripTicketTextareaRows($t->purpose, 22) ?>"><?= e($t->purpose) ?></textarea></td>
+                            <?php if ($dayIdx === 0): ?>
+                            <td class="people-span" rowspan="<?= $dayCount ?>">
+                                <?php foreach ($peopleList as $person): ?>
+                                <div class="person-line" style="display:flex; align-items:center; justify-content:flex-start; gap:0; white-space:nowrap; width:100%;">
+                                    <textarea class="left auto-expand" placeholder="Name" rows="1" maxlength="500" style="flex:0 1 auto; width:auto; min-width:0; max-width:78%; font-size:6.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 2px; border:none; background:transparent; text-align:left; display:inline-block;"><?= e(mb_convert_case($person['name'], MB_CASE_TITLE, 'UTF-8')) ?></textarea>
+                                    <?php if (($person['role'] ?? '') === 'Driver'): ?><span style="font-size:5.5px; font-weight:700; color:#dc3545; letter-spacing:.04em; flex-shrink:0; white-space:nowrap; margin-left:1px;">(DRIVER)</span><?php endif; ?>
+                                </div>
+                                <input type="hidden" class="person-role" value="<?= e($person['role'] ?? '') ?>">
+                                <?php endforeach; ?>
+                            </td>
+                            <td rowspan="<?= $dayCount ?>"><input type="text"></td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php
+                            endforeach;
+                            continue;
+                        endif;
+
+                        foreach ($group['days'] as $t):
+                        $peopleCount = count($peopleList);
+                        $tripRowCount += $peopleCount;
+                        [$rowDate, $depTime, $arrTime] = $tripRowClock($t);
+
+                        foreach ($peopleList as $personIdx => $person):
                             $isFirstPerson = ($personIdx === 0);
                     ?>
                         <tr>
                             <?php if ($isFirstPerson): ?>
-                                <td rowspan="<?= $peopleCount ?>"><input type="date" value="<?= date('Y-m-d', strtotime($t->start_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= date('H:i', strtotime($t->start_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= date('H:i', strtotime($t->end_date)) ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= $t->start_mileage ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= $t->end_mileage ?>"></td>
-                                <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Destination" rows="1" maxlength="500"><?= e($t->destination) ?></textarea></td>
-                                <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Purpose" rows="1" maxlength="500"><?= e($t->purpose) ?></textarea></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="date" value="<?= e($rowDate) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= e((string) $depTime) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="time" value="<?= e((string) $arrTime) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= e((string) ($t->start_mileage ?? '')) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><input type="text" placeholder="km" value="<?= e((string) ($t->end_mileage ?? '')) ?>"></td>
+                                <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Destination" rows="<?= tripTicketTextareaRows($t->destination, 22) ?>"><?= e($t->destination) ?></textarea></td>
+                                <td rowspan="<?= $peopleCount ?>"><textarea class="left auto-expand" placeholder="Purpose" rows="<?= tripTicketTextareaRows($t->purpose, 22) ?>"><?= e($t->purpose) ?></textarea></td>
                             <?php endif; ?>
                             <td style="padding:1px 3px;">
                                 <div style="display:flex; align-items:center; justify-content:flex-start; gap:0; white-space:nowrap; width:100%;">
@@ -971,13 +1100,14 @@ if ($__verifyUrl) {
                         </tr>
                     <?php
                         endforeach;
+                        endforeach;
                     endforeach;
 
                     // Pad out remaining rows to ensure a minimum of 8
                     $remaining = 8 - $tripRowCount;
                     for ($j = 0; $j < max(0, $remaining); $j++):
                     ?>
-                        <tr>
+                        <tr class="blank-pad">
                             <td><input type="date"></td>
                             <td><input type="time"></td>
                             <td><input type="time"></td>
@@ -1132,14 +1262,19 @@ if ($__verifyUrl) {
                 <select class="sig-select" id="sigApprover" onchange="updateApproverTitle()">
                     <option value="">Select Approver...</option>
                     <?php
-                    $defaultApprover = 'MINA FLOR T. VILLAFUERTE';
-                    $approverRows = $approvers ?? [];
-                    $hasDefault = false;
+                    $approverRows = array_values(array_filter($approvers ?? [], function ($arow) {
+                        return stripos((string) $arow->name, 'VILLAFUERTE') === false;
+                    }));
+                    $defaultApprover = '';
                     foreach ($approverRows as $arow) {
-                        if (strcasecmp($arow->name, $defaultApprover) === 0) { $hasDefault = true; break; }
+                        $n = strtoupper(preg_replace('/\s+/', ' ', trim((string) $arow->name)));
+                        if (strpos($n, 'JEMAR') !== false && strpos($n, 'DEL ROSARIO') !== false) {
+                            $defaultApprover = $arow->name;
+                            break;
+                        }
                     }
-                    if (!$hasDefault) {
-                        $approverRows[] = (object) ['name' => $defaultApprover, 'role' => ROLE_CHIEF_ADMIN_FINANCE];
+                    if ($defaultApprover === '' && $approverRows) {
+                        $defaultApprover = $approverRows[0]->name;
                     }
                     foreach ($approverRows as $arow): ?>
                         <option value="<?= e($arow->name) ?>" data-role="<?= e($arow->role) ?>" <?= strcasecmp($arow->name, $defaultApprover) === 0 ? 'selected' : '' ?>><?= strtoupper(e($arow->name)) ?></option>
@@ -1245,14 +1380,44 @@ if ($__verifyUrl) {
             el.style.height = el.scrollHeight + 'px';
         }
 
+        function resizeTripTextareas() {
+            document.querySelectorAll('textarea.auto-expand').forEach(el => autoResizeTextarea(el));
+        }
+        window.addEventListener('DOMContentLoaded', resizeTripTextareas); // Plan #29: run before first paint of tall text
         window.addEventListener('load', function() {
+            resizeTripTextareas();
             document.querySelectorAll('textarea.auto-expand').forEach(el => {
-                autoResizeTextarea(el);
                 el.addEventListener('input', function() {
                     autoResizeTextarea(this);
                 });
             });
             calcTotals();
+        });
+        window.addEventListener('beforeprint', resizeTripTextareas);
+
+        function markEmptyDateTimesForPrint() {
+            document.querySelectorAll('input, textarea').forEach(function (el) {
+                if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio') return;
+                if (!el.value) {
+                    el.classList.add('print-empty');
+                    if (el.placeholder) {
+                        el.dataset.printPh = el.placeholder;
+                        el.placeholder = '';
+                    }
+                } else {
+                    el.classList.remove('print-empty');
+                }
+            });
+        }
+        window.addEventListener('beforeprint', markEmptyDateTimesForPrint);
+        window.addEventListener('afterprint', function () {
+            document.querySelectorAll('.print-empty').forEach(function (el) {
+                el.classList.remove('print-empty');
+                if (el.dataset.printPh !== undefined) {
+                    el.placeholder = el.dataset.printPh;
+                    delete el.dataset.printPh;
+                }
+            });
         });
 
         // Handle page numbering with CSS counter (most reliable method)
